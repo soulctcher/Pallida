@@ -24,7 +24,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.feed.outputs.version }}
-      tag: ${{ steps.feed.outputs.tag }}
       build: ${{ steps.feed.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,10 +37,9 @@ jobs:
           version=$(python3 scripts/runtime.py --latest)
           [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=pallida-build-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             latest=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
-            if [[ "$latest" == pallida-* ]]; then
+            if [[ "$latest" == v[0-9]* || "$latest" == pallida-* ]]; then
               current=$(gh release download "$latest" --pattern versions.json --output - | jq -r '.engine // empty')
               if [[ "$current" == "$version" ]]; then
                 echo "The current engine is already packaged." >> "$GITHUB_STEP_SUMMARY"
@@ -57,10 +55,9 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       VERSION: ${{ needs.check.outputs.version }}
-      TAG: ${{ needs.check.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,7 +75,10 @@ jobs:
           go mod verify
           go vet ./...
           python3 scripts/runtime.py --version "$VERSION"
-          ./scripts/package.sh
+          ./scripts/release.sh
+          cd dist
+          sha256sum -c RELEASE-SHA256SUMS
+          cat RELEASE-SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       # A push or scheduled build cannot publish a release.
       - name: Create a Pallida prerelease
         if: github.event_name == 'workflow_dispatch' && inputs.publish == true
@@ -86,8 +86,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           app=$(jq -er '.pallida' dist/versions.json)
-          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
-            --title "Pallida $app · ARM64 · ${GITHUB_SHA:0:8}" \
-            --notes "Pallida for the original Paper Pro. Read https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/install.md first. Enabling Developer Mode resets your tablet. Download Pallida-install.zip and extract it on your computer. Run the installer with --check before installing." \
-            dist/Pallida-install.zip dist/Pallida.tar.gz.sha512 \
-            dist/Pallida.tar.gz dist/install.sh dist/versions.json dist/SHA256SUMS
+          tag="v$app"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag exists. Bump the Pallida version before releasing another build." >&2
+            exit 1
+          fi
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+            --title "Pallida $app for the reMarkable Paper Pro" \
+            --notes-file dist/RELEASE.md \
+            dist/Pallida-AppLoad-arm64.tar.gz dist/Pallida-install.zip \
+            dist/Pallida-sources.tar dist/versions.json dist/sources.json \
+            dist/VELBUILD dist/RELEASE-SHA256SUMS

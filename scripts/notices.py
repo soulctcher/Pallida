@@ -5,7 +5,6 @@ import gzip
 import json
 from pathlib import Path
 import re
-from zipfile import ZIP_DEFLATED
 
 from omni import open_optimized
 
@@ -79,7 +78,7 @@ def browser_notices(runtime):
                     yield f"browser/{name}/{path}", data
 
 
-def add_notices(archive, build):
+def notices(build, version):
     app = build / "arm64/Pallida"
     runtime = build / "runtime"
     copies = {
@@ -90,7 +89,7 @@ def add_notices(archive, build):
     }
     copies.update(debian_notices(runtime))
     copies.update(browser_notices(runtime))
-    copies["README.txt"] = b"""Pallida licenses and notices
+    copies["README.txt"] = f"""Pallida licenses and notices
 
 Pallida/ contains the application's MPL 2.0 license, the Go license and patent
 grant, and the Gorilla WebSocket notice.
@@ -107,8 +106,12 @@ versions.json. For references to /usr/share/common-licenses/ see the matching
 file under debian/usr/share/common-licenses/. That directory is a reference
 collection. Each component's notice identifies the licenses that apply to it.
 
-The originals remain in the application and runtime inside Pallida.tar.gz.
-"""
-    for path, data in sorted(copies.items()):
-        archive.writestr(f"LICENSES/{path}", data, compress_type=ZIP_DEFLATED)
-    print(f"Included {len(copies) - 1} license and attribution files plus their index.")
+Get the source for Pallida {version} and its runtime from
+https://github.com/soulctcher/Pallida/releases/tag/v{version}
+
+The source code archive contains Pallida, its configuration and build scripts
+under MPL 2.0. Pallida-sources.tar contains the matching upstream browser and
+Debian sources. See sources.json for file hashes and the input packages for
+each source. These downloads are optional for installation.
+""".encode()
+    return copies

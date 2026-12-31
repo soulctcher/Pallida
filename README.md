@@ -18,11 +18,11 @@ Sign in to a site, read an illustrated book in full screen, then save a page as 
 
 ## Get started
 
-**Original Paper Pro only.** Pallida has run on hardware with firmware **3.29.1.0**. Support for other firmware versions is unconfirmed. Use a trusted installer. Pallida is currently private.
+**Original Paper Pro only.** Pallida has run on hardware with firmware **3.29.1.0**. Support for other firmware versions is unconfirmed. [GitHub Releases](https://github.com/soulctcher/Pallida/releases) requires repository access. Pallida is not yet listed in Vellum or reManager.
 
 > **Back up your tablet first.** Enabling [Developer Mode](https://developer.remarkable.com/documentation/developer-mode) performs a factory reset. If it’s already enabled, leave it on.
 
-1. Set up SSH, XOVI and AppLoad. Follow the [installation guide](docs/install.md) to check your tablet and install from a trusted build.
+1. Set up SSH, XOVI and AppLoad. For a new installation, place the complete `Pallida/` folder from `Pallida-AppLoad-arm64.tar.gz` in AppLoad. For upgrades or assisted setup, use `Pallida-install.zip`. Follow the [installation guide](docs/install.md).
 2. Open **Pallida** in AppLoad. A fresh installation opens a local New Tab. Wait for the toolbar to become active.
 3. Tap the address bar to enter an HTTPS address or search with Google. Choose a different provider in **Settings → Search**. To start there next time, choose **Menu → Settings → Home → Use Current Page → Save**.
 
@@ -46,4 +46,4 @@ Pallida is built on open source browser technology from Mozilla and its contribu
 
 Pallida is by Erik Winblad, with development assistance from Codex and GPT-6.3 Astra. The name comes from the pale fox, [*Vulpes pallida*](https://www.thewildlifediaries.com/types-of-foxes-and-where-to-see-them-in-the-wild/). This project is independent of reMarkable.
 
-Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser runtime, [Debian libraries and fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. The installer ZIP includes a `LICENSES` folder with offline copies of the notices.
+Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser runtime, [Debian libraries and fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. Read the offline notices in `Pallida/licenses/notices/` or the installer’s `LICENSES/` folder. Each release includes [source downloads](docs/install.md#source-code-and-notices).

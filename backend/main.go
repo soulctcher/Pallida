@@ -97,14 +97,25 @@ func validURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && len(raw) <= 2048 && u.Hostname() != "" && u.Scheme == "https" && u.User == nil && !strings.ContainsAny(raw, "\r\n\t \\")
 }
-func engineCommand(home string) *exec.Cmd {
-	exe, _ := os.Executable()
+func engineCommand(home string) (*exec.Cmd, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
 	if runtime.GOARCH != "arm64" {
 		// The desktop harness always uses a disposable profile.
-		return exec.Command(exe, "--engine", home)
+		return exec.Command(exe, "--engine", home), nil
+	}
+	model, err := os.ReadFile("/sys/firmware/devicetree/base/model")
+	if err != nil || !strings.Contains(strings.ToLower(string(model)), "ferrari") {
+		return nil, errors.New("unsupported tablet")
+	}
+	root, err := prepareTablet(exe, base, 65534, 65534)
+	if err != nil {
+		return nil, err
 	}
 	args := []string{"--quiet", "--collect", "--wait", "--pipe", "--unit=pallida-browser",
-		"-p", "RootDirectory=" + base + "/runtime",
+		"-p", "RootDirectory=" + root,
 		"-p", "BindReadOnlyPaths=" + exe + ":/engine",
 		"-p", "BindReadOnlyPaths=/etc/resolv.conf:/etc/resolv.conf",
 		"-p", "BindPaths=" + base + "/profile:/profile",
@@ -112,7 +123,7 @@ func engineCommand(home string) *exec.Cmd {
 		"-p", "PrivateTmp=yes", "-p", "ProtectSystem=strict", "-p", "ReadWritePaths=/profile",
 		"-p", "MountAPIVFS=yes", "-p", "MemoryMax=900M", "-p", "TasksMax=384", "-p", "TimeoutStopSec=6",
 		"-E", "HOME=/profile", "-E", "LANG=C", "/engine", "--engine", home}
-	return exec.Command("systemd-run", args...)
+	return exec.Command("systemd-run", args...), nil
 }
 
 func readPacket(c *net.UnixConn) ([]byte, error) {
@@ -188,7 +199,10 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	cmd := engineCommand(home)
+	cmd, err := engineCommand(home)
+	if err != nil {
+		return err
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

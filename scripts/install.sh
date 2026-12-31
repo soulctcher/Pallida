@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Run next to Pallida.tar.gz and SHA256SUMS on the workstation.
+# Run next to Pallida-AppLoad-arm64.tar.gz and SHA256SUMS on the workstation.
 set -euo pipefail
 cd "$(dirname "$0")"
 check_only=false
@@ -21,9 +21,9 @@ fi
 hash=(sha256sum)
 if ! command -v sha256sum >/dev/null; then hash=(shasum -a 256); fi
 "${hash[@]}" -c SHA256SUMS
-sha=$("${hash[@]}" Pallida.tar.gz | cut -d' ' -f1)
-compressed=$(wc -c < Pallida.tar.gz)
-expanded=$(gzip -dc Pallida.tar.gz | wc -c)
+sha=$("${hash[@]}" Pallida-AppLoad-arm64.tar.gz | cut -d' ' -f1)
+compressed=$(wc -c < Pallida-AppLoad-arm64.tar.gz)
+expanded=$(gzip -dc Pallida-AppLoad-arm64.tar.gz | wc -c)
 # Space for the upload, unpacked files and 64 MiB of headroom. The tablet
 # adds the size of the profile backup when this is an upgrade.
 required=$(( (compressed + expanded + 1023) / 1024 + 65536 ))
@@ -58,17 +58,21 @@ if [ -e "${app%/*}/PaperFox" ]; then
         stop "Incomplete PaperFox installation. Check the original profile and backup first."
     echo "Found PaperFox. Installation will copy its profile and keep the original for rollback."
 fi
-if [ -e "$app" ] || [ -e "$base/runtime" ]; then
+test ! -L "$base" && test ! -L "$base/profile" || stop "Refusing a linked data directory."
+test ! -e /home/root/.vellum/share/pallida/manifest.json ||
+    stop "A package manager owns Pallida files. Update through Vellum or reManager."
+if [ -e "$app" ] || [ -L "$app" ] || [ -e "$base/runtime" ]; then
     manager=/home/root/.vellum/bin/vellum
     if [ ! -x "$manager" ]; then manager=$(command -v vellum || true); fi
     if [ -n "$manager" ]; then
-        for file in "$app/manifest.json" "$base/runtime/pallida/pallida" "$base/runtime/firefox/firefox"; do
+        for file in /home/root/.vellum/share/pallida/manifest.json "$app/manifest.json" "$app/runtime/pallida/pallida" "$base/runtime/pallida/pallida" "$base/runtime/firefox/firefox"; do
             if "$manager" info --who-owns "$file" >/dev/null 2>&1; then
                 stop "A package manager owns Pallida files. Update through Vellum or reManager."
             fi
         done
     fi
 fi
+test ! -L "$app" || stop "Refusing a linked AppLoad directory."
 required=$1
 if [ -e "$app" ]; then
     grep -Fq "\"$id\"" "$app/manifest.json" || stop "An unrelated app occupies the installation directory."
@@ -91,7 +95,7 @@ echo "Uploading Pallida. Keep the tablet awake and Pallida closed."
 # switching. An interrupted upload is never in the AppLoad search path.
 stage=$("${connect[@]}" 'set -eu; umask 077; cd /home/root; mkdir -p .local/share; mktemp -d .local/share/pallida-incoming.XXXXXX')
 [[ $stage =~ ^\.local/share/pallida-incoming\.[a-zA-Z0-9]+$ ]]
-"${connect[@]}" "umask 077; cat > /home/root/$stage/package.tgz" < Pallida.tar.gz
+"${connect[@]}" "umask 077; cat > /home/root/$stage/package.tgz" < Pallida-AppLoad-arm64.tar.gz
 "${connect[@]}" "sh -s -- '$stage' '$sha' '$home'" <<'REMOTE'
 set -eu
 umask 077
@@ -106,19 +110,21 @@ umask 077
 test -x Pallida/backend/entry
 test -f Pallida/resources.rcc
 test -s Pallida/LICENSE
-test -x runtime/pallida/pallida
-test -x runtime/pallida/pallida-bin
-test -s runtime/pallida/browser/application.ini
-test -s runtime/pallida/pallida.cfg
-test -s runtime/pallida/defaults/pref/pallida.js
-test -s runtime/pallida/distribution/policies.json
+test -x Pallida/runtime/pallida/pallida
+test -x Pallida/runtime/pallida/pallida-bin
+test -s Pallida/runtime/pallida/browser/application.ini
+test -s Pallida/runtime/pallida/pallida.cfg
+test -s Pallida/runtime/pallida/defaults/pref/pallida.js
+test -s Pallida/runtime/pallida/distribution/policies.json
 grep -q '"net.soulctcher.pallida"' Pallida/manifest.json
+test ! -L "$app" && test ! -L "$base" && test ! -L "$base/profile"
+test ! -e /home/root/.vellum/share/pallida/manifest.json
 if [ -e "$app" ]; then grep -q '"net.soulctcher.pallida"' "$app/manifest.json"; fi
-identity=$(systemd-run --wait --collect --pipe -p "RootDirectory=$stage/runtime" -p User=nobody \
+identity=$(systemd-run --wait --collect --pipe -p "RootDirectory=$stage/Pallida/runtime" -p User=nobody \
    -p NoNewPrivileges=yes -p PrivateDevices=yes -p PrivateTmp=yes -p ProtectSystem=strict \
    -p MountAPIVFS=yes -p MemoryMax=900M -p BindReadOnlyPaths=/etc/resolv.conf:/etc/resolv.conf \
    /pallida/pallida -app /pallida/browser/application.ini --version)
-version=$(sed -n 's/^Version=//p' runtime/pallida/browser/application.ini)
+version=$(sed -n 's/^Version=//p' Pallida/runtime/pallida/browser/application.ini)
 if [ -z "$version" ] || [ "$identity" != "Pallida $version" ]; then
     echo "The bundled browser did not start as Pallida. Installation stopped." >&2
     exit 1
@@ -138,6 +144,7 @@ finish() {
     rmdir "$stage"
     echo "Installed. Reload apps in AppLoad, then open Pallida."
 }
+home_override=$3
 if [ -n "$3" ]; then printf '%s\n' "$3" > new-home; fi
 oldapp=${app%/*}/PaperFox
 oldbase=${base%/*}/PaperFox
@@ -146,7 +153,6 @@ if [ -d "$oldapp" ]; then
     grep -Fq '"net.soulctcher.paperfox"' "$oldapp/manifest.json"
     mkdir data
     copy_data "$oldbase" data
-    mv runtime data/runtime
     if [ -f new-home ]; then mv new-home data/home; fi
     # Keep the old app with its original profile, outside AppLoad. Expose
     # the new launcher only after the private directory is in place.
@@ -170,21 +176,29 @@ if [ -d "$app" ]; then
     # Keep a pre-upgrade profile in case the browser changes its file format.
     copy_data "$base" "$prev"
     mv "$app" "$prev/Pallida"
+elif [ -n "$home_override" ] && [ -f "$base/home" ]; then
+    cp -p "$base/home" "$prev/home"
 fi
 recover() {
     if [ -d "$prev/runtime" ]; then
-        if [ -d "$base/runtime" ]; then mv "$base/runtime" "$stage/rejected"; fi
         mv "$prev/runtime" "$base/runtime"
     fi
     if [ -d "$prev/Pallida" ]; then mv "$prev/Pallida" "$app"; fi
-    if [ -f "$prev/home" ]; then cp -p "$prev/home" "$base/home"; fi
+    if [ -f "$prev/home" ]; then
+        cp -p "$prev/home" "$base/home"
+    elif [ -n "$home_override" ] && [ ! -f new-home ] && [ -f "$base/home" ]; then
+        mv "$base/home" new-home
+    fi
 }
 trap recover EXIT
 if [ -d "$base/runtime" ]; then mv "$base/runtime" "$prev/runtime"; fi
-mv runtime "$base/runtime"
 if [ -f new-home ]; then mv new-home "$base/home"; fi
 mv Pallida "$app"
 trap - EXIT
-if [ -d "$prev/Pallida" ]; then echo "Previous version and profile saved in $prev"; else rmdir "$prev" || true; fi
+if [ -d "$prev/Pallida" ]; then
+    echo "Previous version and profile saved in $prev"
+elif ! rmdir "$prev"; then
+    echo "Previous files saved in $prev"
+fi
 finish
 REMOTE

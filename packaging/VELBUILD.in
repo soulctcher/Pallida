@@ -1,0 +1,57 @@
+maintainer="Erik Winblad <25140139+soulctcher@users.noreply.github.com>"
+pkgname=pallida
+pkgver=@VERSION@
+pkgrel=0
+upstream_author="soulctcher"
+category="apps"
+pkgdesc="Web browser for the original Paper Pro with pen, touch and PDF export"
+url="https://github.com/$upstream_author/Pallida"
+arch="aarch64"
+license="MPL-2.0 AND LicenseRef-Pallida-Bundled-Components"
+depends="appload !rm1 !rm2 !rmppm !rmppmove !rmppure remarkable-os>=3.29.1.0 remarkable-os<3.30"
+readmeurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v$pkgver/README.md"
+source="$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/Pallida-AppLoad-arm64.tar.gz"
+builddir="$srcdir/Pallida"
+
+package() {
+	test -x "$builddir"/backend/entry
+	test -x "$builddir"/runtime/pallida/pallida-bin
+	test -s "$builddir"/resources.rcc
+	install -d "$pkgdir"/home/root/.vellum/share
+	cp -a "$builddir" "$pkgdir"/home/root/.vellum/share/pallida
+	install -Dm644 "$builddir"/licenses/notices/README.txt \
+		"$pkgdir"/home/root/.vellum/licenses/pallida/LicenseRef-Pallida-Bundled-Components
+}
+
+# apk can unpack files even after a pre-install error. Keep all managed
+# files separate and register the app only when the launcher path is free.
+postinstall() {
+	apps=/home/root/xovi/exthome/appload
+	target=/home/root/.vellum/share/pallida
+	if [ "$(readlink "$apps/Pallida")" = "$target" ]; then
+		return 0
+	fi
+	if [ -e "$apps/Pallida" ] || [ -L "$apps/Pallida" ] || [ -e "$apps/PaperFox" ]; then
+		echo "Manual app kept. Remove the package, move the manual app outside AppLoad and reinstall." >&2
+		exit 1
+	fi
+	mkdir -p "$apps"
+	ln -sn "$target" "$apps/Pallida"
+}
+
+postupgrade() {
+	postinstall
+}
+
+postdeinstall() {
+	app=/home/root/xovi/exthome/appload/Pallida
+	if [ "$(readlink "$app")" = /home/root/.vellum/share/pallida ]; then
+		rm "$app" || exit 1
+		if [ "$VELLUM_PURGE" = "1" ]; then
+			rm -rf /home/root/.local/share/Pallida
+		fi
+	fi
+}
+
+sha512sums='@SHA512@
+pallida-@VERSION@.tar.gz'

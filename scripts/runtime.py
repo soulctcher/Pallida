@@ -119,24 +119,30 @@ def verify(key, primary, *files):
             raise ValueError("No trusted signature for " + str(files[-1]))
 
 
+def verified_index(server, suite, part, suffix=""):
+    # Binary and source indexes must come from the same signed snapshot.
+    release = CACHE / (suite + ".asc")
+    text = release.read_text()
+    expiry = re.search(r"^Valid-Until: (.+)$", text, re.M)
+    if expiry and parsedate_to_datetime(expiry[1]) < datetime.now(timezone.utc):
+        raise ValueError("Expired index for " + suite)
+    checksum = re.search(r"^ ([a-f0-9]{64}) +\d+ " + re.escape(part) + "$", text, re.M)[
+        1
+    ]
+    return fetch(
+        server + "dists/" + suite + "/" + part, suite + suffix + ".xz", checksum
+    )
+
+
 def index(archive, suite, key, primary):
     server = f"https://deb.debian.org/{archive}/"
-    url = server + "dists/" + suite + "/"
-    release = fetch(url + "InRelease", suite + ".asc")
+    release = fetch(server + "dists/" + suite + "/InRelease", suite + ".asc")
     verify(
         fetch(f"https://ftp-master.debian.org/keys/{key}.asc", key + ".asc"),
         primary,
         release,
     )
-    text = release.read_text()
-    expiry = re.search(r"^Valid-Until: (.+)$", text, re.M)
-    if expiry and parsedate_to_datetime(expiry[1]) < datetime.now(timezone.utc):
-        raise ValueError("Expired index for " + suite)
-    part = "main/binary-arm64/Packages.xz"
-    checksum = re.search(r"^ ([a-f0-9]{64}) +\d+ " + re.escape(part) + "$", text, re.M)[
-        1
-    ]
-    data = fetch(url + part, suite + ".xz", checksum)
+    data = verified_index(server, suite, "main/binary-arm64/Packages.xz")
     packages = {}
     for section in lzma.decompress(data.read_bytes()).decode().split("\n\n"):
         name = section.partition("\n")[0].removeprefix("Package: ")
