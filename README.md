@@ -20,7 +20,7 @@ Sign in to a site, read an illustrated book in full screen, then save a page as 
 
 ## Get started
 
-Pallida has been confirmed to run on the reMarkable Paper Pro with firmware **3.29.1.0**. Other models and firmware versions are unconfirmed. Downloads require access to this repository.
+Pallida has been confirmed to run on the reMarkable Paper Pro with firmware **3.29.1.0**. Other models and firmware versions are unconfirmed.
 
 > **Back up your tablet first.** Enabling [Developer Mode](https://developer.remarkable.com/documentation/developer-mode) performs a factory reset. If it’s already enabled, leave it on.
 
