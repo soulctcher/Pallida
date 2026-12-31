@@ -57,7 +57,7 @@ def browser_notices(runtime):
         ("toolkit", "omni.ja", "chrome/toolkit/content/global/license.html"),
         ("browser", "browser/omni.ja", "chrome/browser/content/browser/license.html"),
     ):
-        archive, _, _ = open_optimized((runtime / "firefox" / source).read_bytes())
+        archive, _, _ = open_optimized((runtime / "pallida" / source).read_bytes())
         with archive:
             if page not in archive.namelist():
                 raise ValueError(f"Review updated browser license layout in {source}")

@@ -71,17 +71,23 @@ func startBrowser(ctx context.Context, profile string) (*browser, func(), error)
 	}
 	serverPath := filepath.Join(profile, "WebDriverBiDiServer.json")
 	os.Remove(serverPath)
-	exe := "/firefox/firefox"
-	if runtime.GOARCH != "arm64" {
-		exe = os.Getenv("PALLIDA_FIREFOX")
-		if exe == "" {
-			exe = "firefox"
-		}
+	exe := os.Getenv("PALLIDA_FIREFOX")
+	if runtime.GOARCH == "arm64" {
+		exe = "/pallida/pallida"
 	}
-	cmd := exec.Command(exe, "--no-remote", "--headless", "--profile", profile, "--remote-debugging-port", "0", "about:blank")
+	bundled := exe != ""
+	args := []string{"--no-remote", "--headless", "--profile", profile, "--remote-debugging-port", "0", "about:blank"}
+	if bundled {
+		// Gecko reads the custom application definition only when -app is first.
+		ini := filepath.Join(filepath.Dir(exe), "browser", "application.ini")
+		args = append([]string{"-app", ini}, args...)
+	} else {
+		exe = "firefox"
+	}
+	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), "MOZ_HEADLESS=1", "MOZ_CRASHREPORTER_DISABLE=1", "MOZ_ENABLE_WAYLAND=0", "GSETTINGS_BACKEND=memory", "PULSE_SERVER=unix:/nonexistent", "NO_AT_BRIDGE=1")
 	var ln *net.UnixListener
-	if runtime.GOARCH == "arm64" || os.Getenv("PALLIDA_FIREFOX") != "" {
+	if bundled {
 		l, remove, err := startIntegration()
 		if err != nil {
 			return nil, noop, err

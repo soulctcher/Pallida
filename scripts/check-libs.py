@@ -6,10 +6,10 @@ import re
 import subprocess
 
 root = Path(__file__).resolve().parents[1] / "build/runtime"
-search = [root / "firefox", root / "usr/lib/aarch64-linux-gnu"]
+search = [root / "pallida", root / "usr/lib/aarch64-linux-gnu"]
 pending = [
-    root / "firefox" / f
-    for f in ("firefox", "firefox-bin", "libxul.so", "libmozgtk.so", "libmozwayland.so")
+    root / "pallida" / f
+    for f in ("pallida", "pallida-bin", "libxul.so", "libmozgtk.so", "libmozwayland.so")
 ]
 seen = set()
 while pending:

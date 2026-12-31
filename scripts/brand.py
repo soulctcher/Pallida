@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 from omni import replace_resources
 
 ROOT = Path(__file__).resolve().parents[1]
-FIREFOX = ROOT / "build/runtime/firefox"
+BROWSER = ROOT / "build/runtime/pallida"
 CONVERT = shutil.which("magick") or "convert"
 EXTENSIONS = {".svg", ".ico", ".png", ".webp", ".gif"}
 LABELS = {
@@ -260,18 +260,18 @@ def main():
     changed = []
     localized = []
     for rel in ("omni.ja", "browser/omni.ja"):
-        names = replace_resources(FIREFOX / rel, select, render)
+        names = replace_resources(BROWSER / rel, select, render)
         for name in names:
             inventory = changed if Path(name).suffix in EXTENSIONS else localized
             inventory.append(f"{rel}/{name}")
     for suffix in (*LABELS, "appstrings.properties"):
         if not any(name.endswith("/" + suffix) for name in localized):
             raise ValueError(f"Missing {suffix}. Review the upstream locale layout.")
-    # This is a customized distribution. Leave application.ini, the network
-    # identity, signed binaries and update channel metadata alone.
-    distribution = FIREFOX / "distribution/distribution.ini"
+    # The application definition is generated separately by identity.py.
+    # Keep signed binaries and update channel metadata intact.
+    distribution = BROWSER / "distribution/distribution.ini"
     distribution.write_text("[Global]\nid=pallida\nversion=1.0\nabout=Pallida\n")
-    updater = FIREFOX / "updater.ini"
+    updater = BROWSER / "updater.ini"
     text = updater.read_text()
     for key, value in {
         "Title": "Pallida Update",
@@ -280,19 +280,19 @@ def main():
     }.items():
         text = re.sub(rf"^{key}=.*$", f"{key}={value}", text, flags=re.M)
     updater.write_text(text)
-    localized += [str(path.relative_to(FIREFOX)) for path in (distribution, updater)]
+    localized += [str(path.relative_to(BROWSER)) for path in (distribution, updater)]
     (ROOT / "build/label-inventory.txt").write_text("\n".join(localized) + "\n")
     print(
         f"Set Pallida labels in {len(localized)} resources. See build/label-inventory.txt."
     )
-    icons = FIREFOX / "browser/chrome/icons/default"
+    icons = BROWSER / "browser/chrome/icons/default"
     files = sorted(icons.glob("default*.png"))
     if not files or not any("/branding/icon" in name for name in changed):
         raise ValueError("Missing browser icons. Review the upstream layout.")
-    for image in [*files, FIREFOX / "icons/updater.png"]:
+    for image in [*files, BROWSER / "icons/updater.png"]:
         role = "update" if image.name == "updater.png" else "fox"
         image.write_bytes(render(role, image.name, image.read_bytes()))
-        changed.append(str(image.relative_to(FIREFOX)))
+        changed.append(str(image.relative_to(BROWSER)))
     (ROOT / "build/icon-inventory.txt").write_text("\n".join(changed) + "\n")
     print(f"Replaced {len(changed)} browser graphics. See build/icon-inventory.txt.")
 

@@ -238,6 +238,12 @@ def build(version):
     )
     with tarfile.open(tarball) as tar:
         tar.extractall(root, filter="data")
+    # The Linux launcher resolves its companion as <own filename>-bin.
+    # Keep both executables and their detached signatures byte-for-byte intact.
+    browser = root / "pallida"
+    (root / "firefox").rename(browser)
+    for suffix in ("", "-bin", ".sig", "-bin.sig"):
+        (browser / ("firefox" + suffix)).rename(browser / ("pallida" + suffix))
     (root / "etc/passwd").write_text(
         "pallida:x:65534:65534:Pallida:/profile:/bin/false\n"
     )

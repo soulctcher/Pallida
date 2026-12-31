@@ -62,7 +62,7 @@ if [ -e "$app" ] || [ -e "$base/runtime" ]; then
     manager=/home/root/.vellum/bin/vellum
     if [ ! -x "$manager" ]; then manager=$(command -v vellum || true); fi
     if [ -n "$manager" ]; then
-        for file in "$app/manifest.json" "$base/runtime/firefox/firefox"; do
+        for file in "$app/manifest.json" "$base/runtime/pallida/pallida" "$base/runtime/firefox/firefox"; do
             if "$manager" info --who-owns "$file" >/dev/null 2>&1; then
                 stop "A package manager owns Pallida files. Update through Vellum or reManager."
             fi
@@ -106,16 +106,23 @@ umask 077
 test -x Pallida/backend/entry
 test -f Pallida/resources.rcc
 test -s Pallida/LICENSE
-test -x runtime/firefox/firefox
-test -s runtime/firefox/pallida.cfg
-test -s runtime/firefox/defaults/pref/pallida.js
-test -s runtime/firefox/distribution/policies.json
+test -x runtime/pallida/pallida
+test -x runtime/pallida/pallida-bin
+test -s runtime/pallida/browser/application.ini
+test -s runtime/pallida/pallida.cfg
+test -s runtime/pallida/defaults/pref/pallida.js
+test -s runtime/pallida/distribution/policies.json
 grep -q '"net.soulctcher.pallida"' Pallida/manifest.json
 if [ -e "$app" ]; then grep -q '"net.soulctcher.pallida"' "$app/manifest.json"; fi
-systemd-run --wait --collect --pipe -p "RootDirectory=$stage/runtime" -p User=nobody \
+identity=$(systemd-run --wait --collect --pipe -p "RootDirectory=$stage/runtime" -p User=nobody \
    -p NoNewPrivileges=yes -p PrivateDevices=yes -p PrivateTmp=yes -p ProtectSystem=strict \
    -p MountAPIVFS=yes -p MemoryMax=900M -p BindReadOnlyPaths=/etc/resolv.conf:/etc/resolv.conf \
-   /firefox/firefox --version >/dev/null
+   /pallida/pallida -app /pallida/browser/application.ini --version)
+version=$(sed -n 's/^Version=//p' runtime/pallida/browser/application.ini)
+if [ -z "$version" ] || [ "$identity" != "Pallida $version" ]; then
+    echo "The bundled browser did not start as Pallida. Installation stopped." >&2
+    exit 1
+fi
 if systemctl is-active --quiet pallida-browser.service paperfox-browser.service; then
     echo "The browser is running. Leave it closed during installation." >&2
     exit 1

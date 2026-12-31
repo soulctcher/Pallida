@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
-    runtime) dest=build/runtime/firefox ;;
+    runtime) dest=build/runtime/pallida ;;
     desktop)
         dest=build/integration/ff
         if [[ ! -e $dest ]]; then
@@ -22,6 +22,7 @@ test -f "$dest/omni.ja"
 for dir in "$dest" "$dest/defaults" "$dest/defaults/pref" "$dest/distribution"; do
     [[ ! -L "$dir" ]] || { echo "Refusing linked browser directory $dir" >&2; exit 1; }
 done
+python3 scripts/identity.py "$dest"
 install -Dm644 firefox/pallida.js "$dest/defaults/pref/pallida.js"
 tmp=$(mktemp "$dest/pallida.cfg.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
