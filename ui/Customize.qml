@@ -19,6 +19,27 @@ Rectangle {
     color:"#f8f8f5"
 
     function resetDrag() { held=""; from=-1 }
+    function editTool(symbol, index, delta) {
+        const draft = tools.slice()
+        let next = index + delta
+        panes.alert = ""
+        if (index < 0) {
+            if (delta) return
+            if (draft.length >= 11) { panes.alert="Remove an item to make room."; return }
+            next = draft.length
+            draft.push(symbol)
+        } else if (delta) {
+            if (next < 0 || next >= draft.length) return
+            draft.splice(index, 1)
+            draft.splice(next, 0, symbol)
+        } else {
+            if (symbol === "address") { panes.alert="The address field stays on the toolbar."; return }
+            draft.splice(index, 1)
+            next = Math.min(index, draft.length-1)
+        }
+        tools = draft
+        panes.highlight(installed.itemAt(next))
+    }
     function drop() {
         let draft=tools.slice()
         if (inStrip) {
@@ -40,6 +61,8 @@ Rectangle {
         id:tile
         required property string symbol
         property int sourceIndex:-1
+        function moveTool(delta) { editor.editTool(symbol, sourceIndex, delta) }
+        function activateMenuItem() { moveTool(0) }
         ControlKey {
             anchors.horizontalCenter:parent.horizontalCenter
             unit:editor.u; guard:editor.shell; enabled:false
@@ -76,7 +99,9 @@ Rectangle {
     }
     Label {
         x:24*editor.u; y:68*editor.u; width:parent.width-48*editor.u
-        text:"Drag items into the toolbar or move them down to remove them. The address field stays on the toolbar."
+        text:editor.panes.keyboardMode
+            ? "Press Enter to add or remove a tool. Shift + Left or Right moves it along the toolbar. The address field stays on the toolbar."
+            : "Drag items into the toolbar or move them down to remove them. The address field stays on the toolbar."
     }
     Rectangle {
         id:strip
@@ -87,6 +112,7 @@ Rectangle {
             id:row
             anchors.centerIn:parent
             Repeater {
+                id:installed
                 model:editor.tools
                 DragTool {
                     required property int index
@@ -133,7 +159,7 @@ Rectangle {
         spacing:12*editor.u; enabled:!editor.panes.busy
         ControlKey { unit:editor.u;guard:editor.shell;framed:true;width:192*editor.u;label:"Restore Defaults";onTapped:editor.tools=editor.shell.defaultLayout.split(",") }
         ControlKey { unit:editor.u;guard:editor.shell;framed:true;width:142*editor.u;label:"Cancel";onTapped:editor.panes.back() }
-        ControlKey { unit:editor.u;guard:editor.shell;selected:true;width:142*editor.u;label:"Done";onTapped:editor.panes.load("saveLayout",editor.tools.join(",")) }
+        ControlKey { unit:editor.u;guard:editor.shell;selected:!editor.panes.keyboardMode;width:142*editor.u;label:"Done";onTapped:editor.panes.load("saveLayout",editor.tools.join(",")) }
     }
     ControlKey {
         visible:!!editor.held

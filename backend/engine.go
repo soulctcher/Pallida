@@ -149,7 +149,7 @@ func explain(e error) string {
 }
 func (cmd command) navigates() bool {
 	switch cmd.Op {
-	case "go", "home", "reload", "back", "forward", "openBookmark", "openHistory", "viewDownload", "tracking":
+	case "go", "home", "reload", "back", "forward", "openBookmark", "openHistory", "openSuggestion", "viewDownload", "tracking":
 		return true
 	case "target":
 		switch cmd.Value {
@@ -320,6 +320,11 @@ func runEngine(parent context.Context, home string) {
 				previous = ""
 			}
 			switch cmd.Op {
+			case "suggest":
+				// A failed lookup must never interrupt typing or navigation.
+				r, _ := b.native.call(ctx, cmd)
+				send(update{Status: "suggest", Revision: cmd.Delta, Panel: r.Panel})
+				continue
 			case "bar":
 				u, err := b.library(command{Op: "bookmarks"})
 				if err == nil {
@@ -347,7 +352,7 @@ func runEngine(parent context.Context, home string) {
 				if u.Status == "loading" {
 					previous = ""
 				}
-			case "moveDownload", "history", "openHistory", "removeHistory", "downloads", "pauseDownload", "resumeDownload", "cancelDownload", "forgetDownload", "deleteDownload", "clearDownloads", "startDownload", "viewDownload", "importDownload", "print":
+			case "moveDownload", "history", "openHistory", "openSuggestion", "removeHistory", "downloads", "pauseDownload", "resumeDownload", "cancelDownload", "forgetDownload", "deleteDownload", "clearDownloads", "startDownload", "viewDownload", "importDownload", "print":
 				u, err := b.tools(cmd)
 				if err != nil {
 					if !handle(err, cmd.navigates()) {

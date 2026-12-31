@@ -22,6 +22,7 @@ fi
 cat > build/resources.qrc <<'QRC'
 <RCC><qresource>
 <file alias="ui/AppLoadMain.qml">../ui/AppLoadMain.qml</file>
+<file alias="ui/AddressSuggestions.qml">../ui/AddressSuggestions.qml</file>
 <file alias="ui/BookmarkIcon.qml">../ui/BookmarkIcon.qml</file>
 <file alias="ui/FindBar.qml">../ui/FindBar.qml</file>
 <file alias="ui/Preferences.qml">../ui/Preferences.qml</file>

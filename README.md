@@ -28,7 +28,7 @@ With XOVI and AppLoad installed, [download **Pallida-AppLoad.zip**](https://gith
 
 1. [Extract the ZIP on the tablet](docs/install.md#place-the-appload-folder) to preserve Linux permissions and symbolic links. Place the whole `Pallida/` folder in `~/xovi/exthome/appload/`.
 2. Reload apps in AppLoad and open **Pallida**. A fresh installation opens a local New Tab. Wait for the toolbar to become active.
-3. Tap the address bar to enter an HTTPS address or search with Google. Choose a different provider in **Settings → Search**. To start there next time, choose **Menu → Settings → Home → Use Current Page → Save**.
+3. Tap the address bar to enter an HTTPS address or search with Google. Use **Settings → Search** to choose a different provider and control local suggestions from bookmarks and history. To start there next time, choose **Menu → Settings → Home and startup → Home → Use Current Page → Save**.
 
 ## Reading on e-ink
 

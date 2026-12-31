@@ -13,6 +13,7 @@ Rectangle {
     readonly property bool inverted: hit.pressed || selected
     signal tapped()
     signal held()
+    function activateMenuItem() { tapped() }
     property bool holdMenu:false
     width: 50 * unit
     height: 48 * unit

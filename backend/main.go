@@ -30,6 +30,8 @@ const base = "/home/root/.local/share/Pallida"
 // The only secret this interface accepts is a newly typed value from the
 // local editor. The reply structs have no field for a saved password.
 type fields struct {
+	History   bool   `json:"history,omitempty"`
+	Bookmarks bool   `json:"bookmarks,omitempty"`
 	Folder    string `json:"folder,omitempty"`
 	Tags      string `json:"tags,omitempty"`
 	Query     string `json:"query,omitempty"`
@@ -56,6 +58,7 @@ type command struct {
 	Delta  int     `json:"delta,omitempty"`
 }
 type update struct {
+	Revision  int               `json:"revision,omitempty"`
 	Loading   bool              `json:"loading,omitempty"`
 	Security  string            `json:"security,omitempty"`
 	Document  string            `json:"document,omitempty"`
@@ -321,8 +324,18 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				continue
 			case "setHome":
 				continue
+			case "suggest":
+				control.Fields = &fields{History: options.SuggestHistory && !privateFrames, Bookmarks: options.SuggestBookmarks}
+				if !control.Fields.History && !control.Fields.Bookmarks {
+					continue
+				}
+				packet, _ = json.Marshal(control)
 			case "visit", "search":
-				address := location(control.Value, options.Search)
+				provider := options.Search
+				if !options.AddressSearch {
+					provider = ""
+				}
+				address := location(control.Value, provider)
 				if control.Op == "search" && strings.TrimSpace(control.Value) != "" {
 					address = engines[options.Search] + url.QueryEscape(control.Value)
 					if !validURL(address) {
@@ -330,13 +343,19 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					}
 				}
 				if address == "" {
+					if !options.AddressSearch && control.Op == "visit" {
+						if err := reject("Enter an HTTPS address or turn on web search in Settings → Search."); err != nil {
+							return err
+						}
+						continue
+					}
 					if err := reject("Enter a search or a valid HTTPS address without credentials."); err != nil {
 						return err
 					}
 					continue
 				}
 				packet, _ = json.Marshal(command{Op: "go", Value: address})
-			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder":
+			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption":
 				next := options
 				if control.Op == "saveFolder" {
 					index, err := scanLibrary(root, time.Time{})

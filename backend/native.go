@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.7.0"
+const appVersion = "0.7.1"
 
 type appInfo struct {
 	Version string `json:"version"`
@@ -197,6 +197,12 @@ func (n *integration) call(ctx context.Context, cmd command) (nativeReply, error
 	// Forward only editor fields and handles required by the selected action.
 	req := object{"id": n.id, "op": cmd.Op}
 	switch cmd.Op {
+	case "suggest":
+		if cmd.Fields == nil || len(cmd.Value) == 0 || len(cmd.Value) > 512 {
+			return empty, browserError("invalid selection")
+		}
+		req["value"] = cmd.Value
+		req["fields"] = fields{History: cmd.Fields.History, Bookmarks: cmd.Fields.Bookmarks}
 	case "linkActivated":
 		req["value"] = cmd.Value
 		req["since"] = n.inputAt
@@ -227,7 +233,7 @@ func (n *integration) call(ctx context.Context, cmd command) (nativeReply, error
 		}
 		req["fields"] = f
 		fallthrough
-	case "stop", "getBookmark", "openBookmark", "acceptLogin", "declineLogin", "askOn", "askOff", "removeLogin", "autofill", "saving":
+	case "stop", "getBookmark", "openBookmark", "openSuggestion", "acceptLogin", "declineLogin", "askOn", "askOff", "removeLogin", "autofill", "saving":
 		if len(cmd.Value) > 64 {
 			return empty, browserError("invalid selection")
 		}

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -404,14 +405,29 @@ var special = map[string]string{
 }
 
 func (b *browser) key(value string) error {
+	shift := strings.HasPrefix(value, "Shift+")
+	if shift {
+		value = strings.TrimPrefix(value, "Shift+")
+		switch value {
+		case "Space":
+			value = " "
+		case "Tab", "Left", "Right", "Up", "Down", "Home", "End":
+		default:
+			return browserError("invalid key")
+		}
+	}
 	if k, ok := special[value]; ok {
 		value = k
 	}
 	if len([]rune(value)) != 1 {
 		return browserError("invalid key")
 	}
-	return b.actions(object{"type": "key", "id": "keyboard", "actions": []object{
-		{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}}})
+	keys := []object{{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}}
+	if shift {
+		keys = append([]object{{"type": "keyDown", "value": "\ue008"}}, keys...)
+		keys = append(keys, object{"type": "keyUp", "value": "\ue008"})
+	}
+	return b.actions(object{"type": "key", "id": "keyboard", "actions": keys})
 }
 func (b *browser) apply(cmd command, home string) error {
 	// The frame fills the display, while WebDriver accepts CSS pixels in

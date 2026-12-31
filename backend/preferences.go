@@ -14,12 +14,16 @@ const defaultHome = "about:blank"
 const defaultLayout = "back,forward,reload,home,address,keyboard"
 
 type preferences struct {
-	Search     string `json:"search"`
-	Home       string `json:"home"`
-	Layout     string `json:"layout"`
-	Bar        bool   `json:"bar"`
-	Folder     string `json:"folder"`
-	FolderName string `json:"folderName,omitempty"`
+	SuggestHistory   bool   `json:"suggestHistory"`
+	SuggestBookmarks bool   `json:"suggestBookmarks"`
+	AutofillAddress  bool   `json:"autofillAddress"`
+	AddressSearch    bool   `json:"addressSearch"`
+	Search           string `json:"search"`
+	Home             string `json:"home"`
+	Layout           string `json:"layout"`
+	Bar              bool   `json:"bar"`
+	Folder           string `json:"folder"`
+	FolderName       string `json:"folderName,omitempty"`
 }
 
 // Only Home can request a local blank page. Links and typed addresses stay HTTPS-only.
@@ -85,7 +89,8 @@ func validLayout(layout string) bool {
 	return seen["address"]
 }
 func loadPreferences(dir, home string) preferences {
-	var pref preferences
+	// Older interface files have no address bar preferences.
+	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "interface.json")); err == nil {
 		json.Unmarshal(data, &pref)
 	}
@@ -131,6 +136,23 @@ func (p *preferences) save(dir string, cmd command) update {
 		err = atomicFile(filepath.Join(dir, "home"), []byte(next.Home+"\n"))
 	} else {
 		switch cmd.Op {
+		case "setAddressOption":
+			if cmd.Fields == nil || (cmd.Value != "on" && cmd.Value != "off") {
+				return update{Error: "Choose an address bar setting."}
+			}
+			on := cmd.Value == "on"
+			switch cmd.Fields.Name {
+			case "suggestHistory":
+				next.SuggestHistory = on
+			case "suggestBookmarks":
+				next.SuggestBookmarks = on
+			case "autofillAddress":
+				next.AutofillAddress = on
+			case "addressSearch":
+				next.AddressSearch = on
+			default:
+				return update{Error: "Unknown address bar setting."}
+			}
 		case "saveSearch":
 			if engines[cmd.Value] == "" {
 				return update{Error: "Choose a search engine."}

@@ -18,7 +18,7 @@ func (b *browser) tools(cmd command) (update, error) {
 		return update{}, err
 	}
 	switch cmd.Op {
-	case "openHistory":
+	case "openHistory", "openSuggestion":
 		return update{Status: "loading"}, b.navigate(r.Link)
 	case "viewDownload":
 		return update{Status: "loading"}, nil

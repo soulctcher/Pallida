@@ -62,48 +62,158 @@ Item {
     Timer {id:promptTimer;interval:600;repeat: true;running:panes.pendingDownloads.length>0;onTriggered:panes.promptDownload()}
     readonly property bool dropdown: mode === "menu" || mode === "help" || mode === "more"
     property Item menuFocus: null
-    // Use the visible menu order for keyboard navigation.
-    // Only the marked rows (tabs and zoom) have horizontal choices.
-    function menuRows() {
-        const rows = []
-        if (!dropdown || !body.item) return rows
-        for (const item of body.item.children) {
-            const choices = item.menuRow ? Array.from(item.children) : [item]
-            const row = choices.filter(c => c.visible && c.enabled && typeof c.activateMenuItem === "function")
-            if (row.length) rows.push(row)
+    property bool keyboardMode: false
+    property var returnPoints: []
+
+    // Follow the live QML order, including delegates, without tabbing into
+    // toolbar buttons behind the sheet or the decorative icons inside rows.
+    function menuRows(includeHeader) {
+        const rows = [], header = []
+        function collect(item, row) {
+            if (!item || !item.visible || !item.enabled) return
+            if (typeof item.activateMenuItem === "function" || item instanceof TextInput) {
+                if (!item.readOnly) {
+                    if (row) row.push(item)
+                    else rows.push([item])
+                }
+                return
+            }
+            if (item instanceof Row || item instanceof Grid || item.navigationRow || item.navigationHeader) {
+                const group = []
+                for (const child of item.children) collect(child, group)
+                if (item.navigationHeader) header.push(...group)
+                else if (item instanceof Grid) {
+                    for (let i=0; i<group.length; i+=item.columns)
+                        rows.push(group.slice(i, i+item.columns))
+                } else if (group.length) rows.push(group)
+                return
+            }
+            for (const child of item.children) collect(child, row)
         }
+        collect(preferencesLoader.item || customLoader.item || body.item)
+        // Escape also reaches Back. Keep the first action first on entry.
+        if (header.length && (!dropdown || includeHeader)) rows.push(header)
         return rows
+    }
+    function highlight(item, keepKeyboard) {
+        if (!item) return
+        keyboardMode = true
+        if (!keepKeyboard || !(item instanceof TextInput)) shell.keyboardOpen = false
+        menuFocus = item
+        focusField = item instanceof TextInput ? item : null
+        if (focusField) focusField.forceActiveFocus()
+        else shell.forceActiveFocus()
+    }
+    // Loaders destroy their children on a change of panel. Remember the
+    // position, never the item or its text. Drop child positions on return.
+    function rememberChoice(row, col) {
+        if (returnPoints.length && returnPoints[returnPoints.length-1].name === mode) returnPoints.pop()
+        returnPoints.push({name:mode, row:row, col:col})
     }
     function firstChoice(from) {
         const rows = menuRows()
         if (!rows.length) return
+        const depth = returnPoints.findIndex(p => p.name === mode)
+        const point = depth >= 0 ? returnPoints.splice(depth)[0] : null
         const previous = from && rows.find(row => row[0].submenu === from)
-        menuFocus = (previous || rows[0])[0]
+        const category = rows.find(row => row[0].navCategory && row[0].selected)
+        highlight(previous?.[0] || (point && rows[point.row]?.[point.col]) || category?.[0] || rows[0][0])
+    }
+    function shortcut(name) {
+        keyboardMode = true
+        if (name === "print") open(name)
+        else if (name === "bookmark") bookmark()
+        else load(name)
+    }
+    function navigationKey(event) {
+        const mods = event.modifiers & ~Qt.KeypadModifier
+        const k = event.key
+        if (mods === Qt.ShiftModifier)
+            return [Qt.Key_Backtab, Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(k) ||
+                (mode === "customize" && [Qt.Key_Left, Qt.Key_Right].includes(k))
+        return !mods && [Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Up, Qt.Key_Down, Qt.Key_Left,
+                         Qt.Key_Right, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(k)
+    }
+    function fieldKey(event) {
+        if (!navigationKey(event)) return
+        if ([Qt.Key_Up, Qt.Key_Down, Qt.Key_Tab, Qt.Key_Backtab].includes(event.key)) {
+            event.accepted = true
+            navigate(event)
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            event.accepted = true
+            if (!busy && !event.isAutoRepeat && !(event.modifiers & Qt.ShiftModifier)) {
+                highlight(focusField)
+                key("Enter")
+            }
+        }
     }
     function navigate(event) {
         if (busy) return
-        const rows = menuRows()
+        const k = event.key, shift = !!(event.modifiers & Qt.ShiftModifier)
+        const tabbing = k === Qt.Key_Tab || k === Qt.Key_Backtab
+        const rows = menuRows(tabbing || menuFocus?.parent?.navigationHeader)
         if (!rows.length) return
-        const key = event.key
-        const index = rows.findIndex(row => row.includes(menuFocus))
-        if (index < 0) {
-            if (key === Qt.Key_Up) menuFocus = rows[rows.length-1][0]
-            else if (key === Qt.Key_Down || key === Qt.Key_Right) firstChoice()
-            else if (key === Qt.Key_Left && mode !== "menu") back()
+        const current = focusField?.activeFocus ? focusField : menuFocus
+        const index = rows.findIndex(row => row.includes(current))
+        if (tabbing) {
+            const all = [].concat(...rows)
+            const i = all.indexOf(current)
+            const reverse = shift || k === Qt.Key_Backtab
+            const start = reverse ? all.length-1 : 0
+            highlight(all[i < 0 ? start : (i + (reverse ? -1 : 1) + all.length) % all.length], event.onScreen)
             return
         }
-        const row = rows[index], col = row.indexOf(menuFocus)
-        if (key === Qt.Key_Up || key === Qt.Key_Down) {
-            const delta = key === Qt.Key_Up ? -1 : 1
-            menuFocus = rows[(index + delta + rows.length) % rows.length][0]
-        } else if (key === Qt.Key_Left) {
-            if (col > 0) menuFocus = row[col-1]
-            else if (mode !== "menu") back()
-        } else if (key === Qt.Key_Right) {
-            if (col+1 < row.length) menuFocus = row[col+1]
-            else if (menuFocus.submenu && !event.isAutoRepeat) menuFocus.activateMenuItem()
-        } else if ((key === Qt.Key_Return || key === Qt.Key_Enter) && !event.isAutoRepeat) {
-            menuFocus.activateMenuItem()
+        if (index < 0) {
+            if (k === Qt.Key_Up) highlight(rows[rows.length-1][0])
+            else if (k === Qt.Key_Left && dropdown && mode !== "menu") back()
+            else firstChoice()
+            return
+        }
+        const row = rows[index], col = row.indexOf(current)
+        if (k === Qt.Key_Up || k === Qt.Key_Down) {
+            const lane = mode === "settings" ? rows.filter(r => !!r[0].navCategory === !!current.navCategory) : rows
+            const step = k === Qt.Key_Up ? -1 : 1
+            const next = lane[(lane.indexOf(row) + step + lane.length) % lane.length]
+            highlight(next === row ? row[(col+step+row.length)%row.length] : next[Math.min(col,next.length-1)])
+        } else if (k === Qt.Key_Left || k === Qt.Key_Right) {
+            const delta = k === Qt.Key_Left ? -1 : 1
+            if (current instanceof TextInput) return
+            if (shift && typeof current.moveTool === "function") current.moveTool(delta)
+            else if (row[col+delta]) highlight(row[col+delta])
+            else if (delta < 0 && dropdown && mode !== "menu") back()
+            else if (delta < 0 && mode === "settings" && !current.navCategory)
+                highlight(rows.find(r => r[0].navCategory && r[0].selected)?.[0] || rows[0][0])
+            else if (delta > 0 && (current.submenu || current.navCategory) && !event.isAutoRepeat) {
+                rememberChoice(index, col)
+                current.activateMenuItem()
+            }
+        } else if (!event.isAutoRepeat && typeof current.activateMenuItem === "function") {
+            rememberChoice(index, col)
+            if (shift && current.holdMenu) current.held()
+            else if (!shift) current.activateMenuItem()
+        }
+    }
+
+    // The ring remains distinct from the selected category and default button.
+    Rectangle {
+        parent: panes.menuFocus instanceof TextInput ? panes.menuFocus.parent : panes.menuFocus || panes
+        visible: !!panes.menuFocus && !panes.dropdown && !panes.busy
+        z: 10
+        anchors.fill: parent
+        radius: 6*panes.u
+        color:"transparent"
+        border.color:"#151515"
+        border.width:Math.max(2, 3*panes.u)
+        Rectangle {
+            anchors.fill:parent;anchors.margins:parent.border.width
+            radius:3*panes.u;color:"transparent";border.color:"white";border.width:Math.max(1,1.5*panes.u)
+        }
+    }
+    PointHandler {
+        onActiveChanged: if (active && (!panes.shell.palmBlocked || point.device.pointerType === PointerDevice.Pen)) {
+            panes.menuFocus = null
+            panes.keyboardMode = false
+            panes.returnPoints = []
         }
     }
     readonly property real u: Math.min(shell.u, (height - (dropdown ? shell.bar : 0) - 10) /
@@ -123,8 +233,9 @@ Item {
     visible: mode !== ""
 
     property bool settingsPasswords:false
+    property bool settingsAbout:false
     property string customizeParent:"settings"
-    property string clearParent:"privacy"
+    property string clearParent:"settings"
     property string folderParent:"settings"
     property var rows: ({items:[],page:0,total:0})
     property var chosen: ({})
@@ -139,7 +250,7 @@ Item {
     function goBack() {
         switch(mode) {
         case "help":case "more":return "menu"
-        case "about":return "help"
+        case "about":return settingsAbout?"settings":"help"
         case "certificate":case "permissions":case "tracking":return "identity"
         case "identity":return ""
         case "markMenu":case "tabMenu":return originMode
@@ -148,10 +259,9 @@ Item {
         case "pickFolder":return "editor"
         case "destination":return chooseFrom==="prompt"?"downloads":chooseFrom||"settings"
         case "newDestination":return "destination"
-        case "privacy":case "home":return "settings"
-        case "cookies":case "clear":return "privacy"
+        case "engines":case "home":case "cookies":case "clear":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
-        case "passwords":return settingsPasswords?"privacy":""
+        case "passwords":return settingsPasswords?"settings":""
         case "customize":return customizeParent
         case "folders":return folderParent
         case "removeHistory":return "history"
@@ -188,7 +298,6 @@ Item {
 
     function open(name) {
         const from = mode
-        const keyboardMenu = !!menuFocus
         menuFocus = null
         if(name && shell.finding) shell.hideFind()
         if(name==="settings") chooseFrom=""
@@ -199,16 +308,20 @@ Item {
         focusField = null
         alert = ""
         mode = name
-        if (keyboardMenu && dropdown) firstChoice(from)
+        if (!name) {
+            keyboardMode = false
+            returnPoints = []
+        } else if (keyboardMode) firstChoice(from)
     }
     function close() {
         if (!visible) return
         open("")
         settingsPasswords=false
+        settingsAbout=false
         folderID="";query="";ordering=""
         context=({});identity=({});originMode="";chooseFrom=""
         section="general"
-        clearParent="privacy"
+        clearParent="settings"
         chosen=({})
         rows=({items:[],page:0,total:0})
         offer = ({})
@@ -237,9 +350,10 @@ Item {
     function key(value) {
         if (busy) return
         if (value === "Esc") { back(); return }
+        if (value === "Tab") { navigate({key:Qt.Key_Tab, onScreen:true}); return }
         const form = mode==="settings"?preferencesLoader.item:body.item
         if(!form || typeof form.advance!=="function")return
-        if (value === "Tab" || value === "Enter") { form.advance(); return }
+        if (value === "Enter") { form.advance(); return }
         const f = focusField
         if (!f || f.readOnly) return
         alert = ""
@@ -252,7 +366,8 @@ Item {
         if (busy) return
         if(op==="getBookmark")removingMark=page===1
         if (op==="bookmarks" || ["removeBookmark","removeFolder","addBookmark","editBookmark","editFolder","addFolder","moveBookmark"].includes(op)) fields=bookmarkFields(fields)
-        if (op==="passwords" && mode!=="passwords") settingsPasswords=mode==="privacy"
+        if (op==="passwords" && mode!=="passwords") settingsPasswords=mode==="settings"
+        if (op==="info") settingsAbout=mode==="settings"
         if (op==="folders" && mode!=="folders") folderParent=mode
         if (op==="history" && mode!=="history") clearParent="history"
         busy = true
@@ -278,6 +393,7 @@ Item {
             printing=false
             busy = false
             if (r.fatal || !visible) return false
+            if (keyboardMode && focusField) highlight(focusField)
             alert = r.error
             return true
         }
@@ -326,15 +442,20 @@ Item {
         }
         if (r.options) {
             busy=false
-            if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder") {
+            if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||r.status==="saveSearch" && mode==="engines") {
                 const destination=goBack()
                 if (destination) open(destination)
                 else close()
-            }
+            } else if (keyboardMode && mode==="settings") firstChoice(mode)
             return true
         }
         if (r.panel) {
             busy=false
+            if (keyboardMode && mode===r.status && menuFocus) {
+                const previous = menuRows()
+                const i = previous.findIndex(row => row.includes(menuFocus))
+                if (i>=0) rememberChoice(i,previous[i].indexOf(menuFocus))
+            }
             rows=r.panel
             open(r.status)
             if (r.status==="downloads" && rows.items.some(it=>it.state==="active")) downloadsRefresh.restart()
@@ -348,12 +469,8 @@ Item {
             settings = r.settings
             if (r.status==="settings") {
                 if (mode==="history") open("confirmData")
-                else if(["privacy","home","passwords"].includes(section)){
-                    const requested=section
-                    section="general"
-                    open(requested==="passwords"?"privacy":requested)
-                    if(requested==="passwords")load("passwords")
-                } else open("settings")
+                else if (section==="home") {section="general";open("home")}
+                else open("settings")
             } else if(r.status==="saveDestination"){section="downloads";open("settings")}
             else if (r.status==="clearData") {
                 if(clearParent==="identity"){close();shell.notify("Site data cleared");return true}
@@ -361,7 +478,7 @@ Item {
                 open("clear")
                 alert="Selected browsing data cleared."
             } else if (r.status==="cookiePolicy") open("cookies")
-            else open("privacy")
+            else open("settings")
             return true
         }
         if (r.passwords) { logins = r.passwords; open("passwords"); return true }
@@ -373,7 +490,11 @@ Item {
             return true
         }
         if (r.list) {
-            if (r.status==="bookmarks" && mode==="pickFolder") {folderChoices=r.list;return true}
+            if (r.status==="bookmarks" && mode==="pickFolder") {
+                folderChoices=r.list
+                if (keyboardMode) firstChoice()
+                return true
+            }
             listing=r.list; folderID=listing.folder||""; open("bookmarks");return true
         }
         if (r.status === "bookmark") {
@@ -450,7 +571,7 @@ Item {
                     case "login": return login
                     case "editor": return editor
                     case "remove": return remove
-                    case "privacy": return privacy
+                    case "engines": return engines
                     case "cookies": return cookies
                     case "clear": return clear
                     case "confirmData": return confirmData
@@ -473,15 +594,14 @@ Item {
         textFormat: Text.PlainText; wrapMode: Text.Wrap
         elide: Text.ElideRight
     }
-    component MenuRow: Row { readonly property bool menuRow: true }
     component Button: ControlKey {
         id: button
         unit: panes.u; guard: panes.shell; framed: true
-        readonly property bool menuCurrent: panes.menuFocus === button
-        selected: menuCurrent
-        function activateMenuItem() { tapped() }
+        property bool primary: false
+        selected: panes.keyboardMode ? panes.menuFocus === button : primary
     }
     component Heading: Row {
+        readonly property bool navigationHeader: true
         property string title
         property bool backButton: false
         Caption {
@@ -540,7 +660,7 @@ Item {
     Component {
         id: menu
         Column {
-            MenuRow {
+            Row {
                 Entry { width:panes.inner-67*panes.u;label:"New Tab";symbol:"new";onClicked:panes.shell.action("newTab") }
                 Button { title:"Tabs";icon:"tabs";width:67*panes.u;framed:false;onTapped:panes.open("tabs") }
             }
@@ -553,7 +673,7 @@ Item {
             Rule {}
             Entry { label:"Save as PDF"; symbol:"print"; onClicked:panes.open("print") }
             Entry { label:"Find in Page"; symbol:"find"; tail:"Ctrl+F";onClicked:panes.shell.showFind() }
-            MenuRow {
+            Row {
                 Caption {text:"Zoom";width:panes.inner-212*panes.u;height:48*panes.u;verticalAlignment:Text.AlignVCenter;leftPadding:6*panes.u}
                 Button { label:"−";title:"Zoom out";width:46*panes.u;enabled:panes.shell.zoom>30;onTapped:panes.shell.changeZoom(-1) }
                 Button { label:panes.shell.zoom+"%";title:"Reset zoom";width:69*panes.u;framed:false;onTapped:panes.shell.changeZoom(0) }
@@ -777,7 +897,7 @@ Item {
         signal cancelled()
         spacing: 12*panes.u
         Button { width:(panes.inner-parent.spacing)/2; label:choices.cancel; onTapped:choices.cancelled() }
-        Button { width:(panes.inner-parent.spacing)/2; label:choices.accept; selected:true; onTapped:choices.accepted() }
+        Button { width:(panes.inner-parent.spacing)/2; label:choices.accept; primary:true; onTapped:choices.accepted() }
     }
     Component {
         id: login
@@ -803,6 +923,7 @@ Item {
         spacing:3*panes.u
         function focusInput() {
             if (textBox.readOnly) return
+            if (panes.keyboardMode) { panes.highlight(textBox, panes.shell.keyboardOpen); return }
             textBox.forceActiveFocus()
             panes.focusField = textBox
             panes.shell.keyboardOpen = true
@@ -832,11 +953,9 @@ Item {
                 inputMethodHints:field.masked ? Qt.ImhSensitiveData | Qt.ImhHiddenText | Qt.ImhNoPredictiveText : Qt.ImhNone
                 onActiveFocusChanged: if (activeFocus) panes.focusField = textBox
                 onTextEdited: panes.alert = ""
-                Keys.onReturnPressed:panes.key("Enter")
-                Keys.onEnterPressed:panes.key("Enter")
+                Keys.onPressed: event => panes.fieldKey(event)
                 onAccepted: panes.key("Enter")
                 Keys.onEscapePressed:panes.dismissPanel()
-                Keys.onTabPressed:panes.key("Tab")
             }
             PenInput {
                 anchors.fill:parent; guard:panes.shell
@@ -927,7 +1046,7 @@ Item {
                     onTapped:{form.remember();panes.open("remove")}
                 }
                 Button { label:"Cancel"; width:form.existing ? panes.inner-278*panes.u : panes.inner-160*panes.u; onTapped:panes.backToList() }
-                Button { label:"Save"; width:152*panes.u; selected:true; enabled:!panes.edit.long; onTapped:form.save() }
+                Button { label:"Save"; width:152*panes.u; primary:true; enabled:!panes.edit.long; onTapped:form.save() }
             }
         }
     }
@@ -954,33 +1073,18 @@ Item {
         }
     }
     Component {
-        id:privacy
+        id:engines
         Column {
-            Heading { title:"Privacy & Security";backButton:true }
+            Heading {title:"Default search engine";backButton:true}
             Rule {}
-            Entry {
-                label:"Ask to save passwords"
-                tail:panes.settings.saving?"On":"Off"
-                onClicked:panes.load("saving",panes.settings.key)
+            Repeater {
+                model:["Google","Bing","DuckDuckGo","Brave","Startpage","Wikipedia"]
+                Entry {
+                    required property string modelData
+                    label:modelData;tail:panes.shell.provider===modelData?"Selected":""
+                    onClicked:panes.load("saveSearch",modelData)
+                }
             }
-            Entry {
-                enabled: !!panes.settings.saving
-                label:"Autofill logins"
-                caption:enabled ? "Fill saved usernames and passwords" : "Turn on password saving to use autofill"
-                tail:enabled && panes.settings.autofill?"On":"Off"
-                onClicked:panes.load("autofill",panes.settings.key)
-            }
-            Entry { label:"Saved passwords"; tail:"›"; onClicked:panes.load("passwords") }
-            Rule {}
-            Entry {
-                label:"Cookies and site data"; tail:"›"
-                caption:panes.settings.cookies===5?"Standard protection":panes.settings.cookies===1?"Block third-party cookies":panes.settings.cookies===2?"Block all cookies":"Custom protection"
-                onClicked:panes.open("cookies")
-            }
-            Entry { label:"Clear browsing data"; caption:"Cookies, site data, cache or history"; tail:"›"; onClicked:{panes.clearParent="privacy";panes.open("clear")} }
-            Rule {}
-            Caption { text:"Browsing"; font.weight:Font.DemiBold; font.pixelSize:19*panes.u; topPadding:15*panes.u }
-            Caption { text:"Pallida is silent and reduces motion. Regular browsing can use up to 48 MiB of disk cache."; topPadding:8*panes.u; bottomPadding:8*panes.u }
         }
     }
     Component {

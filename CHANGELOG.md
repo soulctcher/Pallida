@@ -1,5 +1,15 @@
 # Pallida changes
 
+## 0.7.1
+
+- Start typing in the address bar to see matching bookmarks and history. The suggested ending is selected so you can keep typing. The keyboard starts in lowercase.
+- Choose **Settings → Search** to change the search engine or turn off history matches, bookmark matches, address completion or web search individually.
+- Use **Tab** and **Shift+Tab** on a web page, **Enter** to follow a link, **Space** or **Shift+Space** to scroll and **Alt+Left** or **Alt+Right** to go back or forward.
+- Settings groups startup, search, privacy, passwords, appearance and downloads separately. **About Pallida** and **Help** are also in the sidebar.
+- Open the menu with **Ctrl+M** and continue through Settings and dialogs with the Type Folio. Use the arrows to move the outline, **Enter** to choose and **Esc** to go back.
+- **Tab** and **Shift+Tab** move between fields and buttons without submitting a form. Use **Shift+Enter** on a bookmark, history entry or tab for more actions.
+- In Customize Toolbar, press **Enter** to add or remove a tool and **Shift+Left** or **Shift+Right** to move it.
+
 ## 0.7.0
 
 - Press **Ctrl+M** on the Type Folio to open the menu. Move the highlight with the arrow keys and press **Enter** to choose an item.

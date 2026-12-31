@@ -34,7 +34,7 @@ Rectangle {
     }
     function submit(cmd) {
         if (["go","visit","search","home","back","forward","reload","openBookmark",
-             "openHistory","viewDownload","tracking"].includes(cmd.op) ||
+             "openHistory","openSuggestion","viewDownload","tracking"].includes(cmd.op) ||
             (cmd.op==="target" && ["new","private","duplicate","open"].includes(cmd.value))) {
             hideFind()
             security=""
@@ -103,7 +103,7 @@ Rectangle {
     TextEdit {id:clipboard; visible:false; textFormat:TextEdit.PlainText}
     function preferences(section) {
         hideFind()
-        panels.section=section || "general"
+        panels.section=section==="address"?"search":section || "general"
         panels.load("settings")
     }
     function showMenu() { panels.open("menu") }
@@ -193,7 +193,7 @@ Rectangle {
     }
     function action(op, value) {
         panels.close()
-        if(["go","visit","home","newTab","privateTab","normalTab","closeTab","switchTab","nextTab","reload","back","forward","openBookmark","openHistory"].includes(op)) {
+        if(["go","visit","search","home","newTab","privateTab","normalTab","closeTab","switchTab","nextTab","reload","back","forward","openBookmark","openHistory","openSuggestion"].includes(op)) {
             hideFind()
             security=""
             documentKey=""
@@ -216,6 +216,7 @@ Rectangle {
             return
         }
         connected = true
+        if (r.status==="suggest") { suggestions.receive(r); return }
         if (r.status==="opening") {
             if (!loading && !fatal && !editingAddress && !panels.visible) {
                 openingLink.contentChanged=false
@@ -251,6 +252,7 @@ Rectangle {
         if (r.status==="bar") { favorites=r.list?.items||[]; return }
         if (["bookmark","removeBookmark","editBookmark","addBookmark","addFolder","editFolder","removeFolder","moveBookmark"].includes(r.status)) refreshBookmarks()
         if (r.status==="page") {
+            if (editingAddress && (activeTab!==(r.active||"") || privateMode!==!!r.private)) endEdit(false)
             // An unchanged frame or a route change alone can arrive while
             // the old content is still visible. Wait for the content paint.
             if (openingLink.running && (openingLink.contentChanged || r.loading || r.editing ||
@@ -314,24 +316,28 @@ Rectangle {
         tappedPage = false
         fieldFocused = !!r.editing
     }
-    function edit() {
+    function edit(hardware) {
         openingLink.stop()
         panels.close()
+        suggestions.reset()
+        keys.shifted=false
+        keys.symbols=false
         editingAddress = true
         hideFind()
         input.text = address || ""
-        keyboardOpen = true
+        keyboardOpen = !hardware
         input.forceActiveFocus()
         input.selectAll()
     }
     function endEdit(openPage) {
         if (openPage && !input.text.trim()) return
         const value = input.text.trim()
+        suggestions.reset()
         editingAddress = false
         keyboardOpen = false
         root.forceActiveFocus()
         if (openPage) {
-            const route=/^about:preferences(?:#(general|search|downloads|privacy|home|appearance|passwords))?$/i.exec(value)
+            const route=/^about:preferences(?:#(general|search|address|downloads|privacy|home|appearance|passwords))?$/i.exec(value)
             if(route) preferences((route[1]||"general").toLowerCase())
             else action("visit",value)
         }
@@ -340,14 +346,15 @@ Rectangle {
         if (panels.visible) { panels.key(value); return }
         if (finding) {finder.key(value);return}
         if (!editingAddress) { action("key", value); return }
-        if (value === "Enter") { endEdit(true); return }
-        if (value === "Esc") { endEdit(false); return }
-        if (value === "Tab") return
+        if (value === "Enter") { suggestions.accept(); return }
+        if (value === "Esc") { suggestions.cancelCompletion(); return }
+        if (value === "Tab") { suggestions.move(1); return }
         if (input.selectionStart !== input.selectionEnd)
             input.remove(input.selectionStart, input.selectionEnd)
         else if (value === "Backspace" && input.cursorPosition > 0)
             input.remove(input.cursorPosition-1, input.cursorPosition)
         if (value !== "Backspace") input.insert(input.cursorPosition, value)
+        if (suggestions.typed!==input.text) suggestions.changed()
     }
     function setReading(value) {
         panels.close()
@@ -366,12 +373,22 @@ Rectangle {
         return event.key === Qt.Key_M && event.modifiers === Qt.ControlModifier &&
                ready && !fatal && !editingAddress && !finding && (!panels.visible || panels.dropdown)
     }
+    function pageNavigation(event) {
+        if (!ready || fatal || panels.visible || editingAddress || finding) return false
+        const mods=event.modifiers & ~Qt.KeypadModifier
+        const k=event.key
+        if (mods===Qt.AltModifier) return [Qt.Key_Left,Qt.Key_Right,Qt.Key_Home].includes(k)
+        if (mods===Qt.ControlModifier) return k===Qt.Key_L
+        return (!mods || mods===Qt.ShiftModifier) &&
+            [Qt.Key_Tab,Qt.Key_Backtab,Qt.Key_Return,Qt.Key_Enter,Qt.Key_Space,
+             Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down,Qt.Key_Home,Qt.Key_End,
+             Qt.Key_PageUp,Qt.Key_PageDown].includes(k)
+    }
     // The host window can dispatch shortcuts before ordinary key presses.
     // Claim only the keys handled by this focused browser.
     Keys.onShortcutOverride: event => {
-        const menuKey = panels.dropdown && (event.modifiers & ~Qt.KeypadModifier) === 0 &&
-            [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Return, Qt.Key_Enter].includes(event.key)
-        if (menuKey || menuShortcut(event) ||
+        if ((panels.visible && panels.navigationKey(event)) || menuShortcut(event) || pageNavigation(event) ||
+            (editingAddress && suggestions.handles(event)) ||
             (event.key === Qt.Key_Escape && (panels.visible || loading || (ready && !fatal))))
             event.accepted = true
     }
@@ -386,14 +403,12 @@ Rectangle {
             }
             return
         }
-        if (event.key === Qt.Key_Tab && (event.modifiers & Qt.ControlModifier)) return
+        if ((event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) && (event.modifiers & Qt.ControlModifier)) return
         if (panels.visible) {
             event.accepted = true
             if (event.key === Qt.Key_Escape) {
                 if (!event.isAutoRepeat) panels.dismissPanel()
-            } else if (panels.dropdown) panels.navigate(event)
-            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) panels.key("Enter")
-            else if (event.key === Qt.Key_Tab) panels.key("Tab")
+            } else if (panels.navigationKey(event)) panels.navigate(event)
             return
         }
         if (loading && !editingAddress && !finding && event.key===Qt.Key_Escape) {
@@ -403,7 +418,10 @@ Rectangle {
         }
         if (!ready || editingAddress) return
         const ctrl=!!(event.modifiers & Qt.ControlModifier)
-        if (event.key===Qt.Key_F5 || (ctrl && event.key===Qt.Key_R)) action("reload")
+        if ((event.modifiers & Qt.AltModifier) && pageNavigation(event)) {
+            if (!event.isAutoRepeat) action(event.key===Qt.Key_Home?"home":event.key===Qt.Key_Left?"back":"forward")
+        }
+        else if (event.key===Qt.Key_F5 || (ctrl && event.key===Qt.Key_R)) action("reload")
         else if (ctrl && event.key===Qt.Key_F) showFind()
         else if (event.key===Qt.Key_F3 || (ctrl && event.key===Qt.Key_G)) {
             if(!finding)showFind()
@@ -412,28 +430,36 @@ Rectangle {
         else if (finding && event.key===Qt.Key_Escape) hideFind()
         else if (ctrl && [Qt.Key_Plus,Qt.Key_Equal,Qt.Key_Minus,Qt.Key_0].includes(event.key))
             changeZoom(event.key===Qt.Key_0?0:event.key===Qt.Key_Minus?-1:1)
-        else if (ctrl && event.key===Qt.Key_B && !(event.modifiers&Qt.ShiftModifier)) panels.load("bookmarks")
-        else if (ctrl && event.key===Qt.Key_O && (event.modifiers&Qt.ShiftModifier)) panels.load("bookmarks")
+        else if (ctrl && event.key===Qt.Key_B && !(event.modifiers&Qt.ShiftModifier)) panels.shortcut("bookmarks")
+        else if (ctrl && event.key===Qt.Key_O && (event.modifiers&Qt.ShiftModifier)) panels.shortcut("bookmarks")
         else if (ctrl && event.key===Qt.Key_T) action("newTab")
         else if (ctrl && event.key===Qt.Key_W) {if(tabs>1)action("closeTab");else close()}
         else if (ctrl && event.key===Qt.Key_P && (event.modifiers & Qt.ShiftModifier)) action("privateTab")
-        else if (ctrl && event.key===Qt.Key_P) panels.open("print")
-        else if (ctrl && event.key===Qt.Key_H) panels.load("history")
-        else if (ctrl && event.key===Qt.Key_J) panels.load("downloads")
+        else if (ctrl && event.key===Qt.Key_P) panels.shortcut("print")
+        else if (ctrl && event.key===Qt.Key_H) panels.shortcut("history")
+        else if (ctrl && event.key===Qt.Key_J) panels.shortcut("downloads")
         else if (ctrl && event.key===Qt.Key_B && (event.modifiers & Qt.ShiftModifier)) panels.load("setBar",options.bar?"off":"on")
         else if (event.key === Qt.Key_F11) setReading(!reading)
-        else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D) panels.bookmark()
-        else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_L && !reading) edit()
+        else if (ctrl && event.key === Qt.Key_D) panels.shortcut("bookmark")
+        else if (ctrl && event.key === Qt.Key_L) {
+            if (reading) setReading(false)
+            edit(true)
+        }
         else if (event.key === Qt.Key_Escape) {
             if (reading) setReading(false)
             else if (keyboardOpen) keyboardOpen = false
             else key("Esc")
         } else {
+            if (ctrl || (event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) || finding) return
             let k = ""
             switch(event.key) {
             case Qt.Key_Backspace: k="Backspace"; break
             case Qt.Key_Return: case Qt.Key_Enter: k="Enter"; break
             case Qt.Key_Tab: k="Tab"; break
+            case Qt.Key_Backtab: k="Shift+Tab"; break
+            case Qt.Key_Space: k=(event.modifiers & Qt.ShiftModifier)?"Shift+Space":" "; break
+            case Qt.Key_Home: k="Home"; break
+            case Qt.Key_End: k="End"; break
             case Qt.Key_Left: k="Left"; break
             case Qt.Key_Right: k="Right"; break
             case Qt.Key_Up: k="Up"; break
@@ -444,6 +470,8 @@ Rectangle {
             default: if (event.text.length === 1) k=event.text
             }
             if (!k) return
+            if ((event.modifiers & Qt.ShiftModifier) && ["Tab","Left","Right","Up","Down","Home","End"].includes(k))
+                k="Shift+"+k
             key(k)
         }
         event.accepted = true
@@ -477,6 +505,7 @@ Rectangle {
         enabled: !panels.visible
         Navigation { id:navigation; width:parent.width; height:parent.height; shell:root; panes:panels }
         Row {
+            id:addressEdit
             visible: root.editingAddress
             anchors.horizontalCenter:parent.horizontalCenter
             y:navigation.strip+5*root.u
@@ -484,24 +513,30 @@ Rectangle {
             Tool { visible:root.privateMode; title:"Private Browsing"; icon:"private"; selected:true; color:"#5b3288"; enabled:false; opacity:1 }
             Tool { label: "Cancel"; width: 80 * root.u; onTapped: root.endEdit(false) }
             Rectangle {
+                id:addressBox
                 width: root.width - (root.privateMode?238:180) * root.u
                 height: 47 * root.u
                 radius: 6 * root.u
                 border.width: 1.5 * root.u
                 border.color: "#191919"
                 Text {
-                    visible: !input.text
+                    visible: !input.text || !!suggestions.preview
                     anchors.left:parent.left; anchors.leftMargin:10*root.u; anchors.verticalCenter:parent.verticalCenter
                     width:parent.width-20*root.u; elide:Text.ElideRight
-                    text:"Search with "+root.provider+" or enter address"
-                    font.family:"Noto Sans";font.pixelSize:17*root.u;color:"#595959"
+                    text:suggestions.preview || (suggestions.search?"Search with "+root.provider+" or enter address":"Enter an HTTPS address")
+                    textFormat:Text.PlainText
+                    font.family:"Noto Sans";font.pixelSize:(suggestions.preview?19:17)*root.u;color:suggestions.preview?"#191919":"#595959"
                 }
                 TextInput {
                     id: input
                     objectName:"addressInput"
+                    opacity:suggestions.preview?0:1
                     anchors.fill: parent
                     anchors.margins: 7 * root.u
                     maximumLength: 2048
+                    inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
+                    selectionColor:"#272724"
+                    selectedTextColor:"white"
                     font.family: "Noto Sans"
                     font.pixelSize: 19 * root.u
                     clip: true
@@ -510,15 +545,18 @@ Rectangle {
                     PenInput {
                         anchors.fill: parent
                         guard: root
-                        onGesture: start => input.cursorPosition = input.positionAt(start.x, start.y)
+                        onGesture: start => {
+                            suggestions.current=-1
+                            input.cursorPosition = input.positionAt(start.x, start.y)
+                            root.keyboardOpen=true
+                        }
                     }
-                    Keys.onReturnPressed: root.endEdit(true)
-                    Keys.onEnterPressed: root.endEdit(true)
-                    onAccepted: root.endEdit(true)
-                    Keys.onEscapePressed: root.endEdit(false)
+                    onTextEdited: suggestions.changed()
+                    Keys.onPressed: event => suggestions.press(event)
+                    onAccepted: suggestions.accept()
                 }
             }
-            Tool { label: "Go"; selected: true; width: 60*root.u; onTapped: root.endEdit(true) }
+            Tool { label: "Go"; selected: true; width: 60*root.u; onTapped: suggestions.accept() }
         }
         Rectangle { width: parent.width; height: Math.max(1,root.u); anchors.bottom: parent.bottom; color: "#555555" }
     }
@@ -641,6 +679,13 @@ Rectangle {
             }
             PenInput { anchors.fill: parent; guard: root; onGesture: if (!root.fatal) root.problem="" }
         }
+    }
+    AddressSuggestions {
+        id:suggestions
+        shell:root;input:input
+        x:addressEdit.x+addressBox.x;y:addressEdit.y+addressBox.height+3*root.u
+        width:addressBox.width
+        available:keys.y-y-4*root.u
     }
     FindBar {
         id:finder; shell:root
