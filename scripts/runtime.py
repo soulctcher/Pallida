@@ -265,7 +265,7 @@ def build(version):
 <alias><family>serif</family><prefer><family>Liberation Serif</family></prefer></alias>
 <alias><family>monospace</family><prefer><family>DejaVu Sans Mono</family></prefer></alias>
 </fontconfig>""")
-    subprocess.run([BUILD.parent / "scripts/firefox-config.sh", "runtime"], check=True)
+    subprocess.run([BUILD.parent / "scripts/configure.sh", "runtime"], check=True)
     (root / "versions.json").write_text(
         json.dumps(
             dict(

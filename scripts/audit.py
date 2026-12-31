@@ -67,7 +67,7 @@ def file_hash(path, kind="sha256"):
 
 
 def check_copy(name, data):
-    if name in ("resources.rcc", "README.md"):
+    if name in ("resources.rcc", "README.md", "catalog.md"):
         last = -1
         for phrase in (
             CREDIT,
@@ -103,6 +103,8 @@ def packaged():
             check_copy(name, z.read(name))
     for path in (
         ROOT / "README.md",
+        ROOT / "docs/catalog.md",
+        ROOT / "CHANGELOG.md",
         ROOT / "docs/using-pallida.md",
         DIST / "VELBUILD",
         DIST / "RELEASE.md",
@@ -284,7 +286,7 @@ The AppLoad archive and the copy inside the installer have the same SHA-256 dige
 - Compared {totals['entries']:,} shipped entries in both browser resource archives with the matching engine {versions['engine']} download. Checked file order, the startup set and every unchanged entry byte for byte.
 - Verified {totals['graphics']} replacement graphics, including standalone icons, and changes to {totals['text']} text resources in the archives. Omitted {totals['removed']} files covering the unused desktop animation and a cached search icon with its metadata. Fresh profiles omit the upstream promotional bookmarks and their embedded icons.
 - Compared the inventory of {len(review['media']):,} upstream media files, {len(review['embedded'])} resources with embedded artwork or image references, and the identified product and vendor references against the reviewed record in `packaging/resource-review.json`.
-- Checked the compiled About text, application identity, README, user guide, installation instructions, installer, Vellum recipe and release notes. Matched the project’s artwork and documentation screenshots to the reviewed files.
+- Checked the compiled About text, application identity, README, catalog overview, changelog, user guide, installation instructions, installer, Vellum recipe and release notes. Matched the project’s artwork and documentation screenshots to the reviewed files.
 
 ## Scope
 

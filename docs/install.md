@@ -12,7 +12,7 @@
 
 ## Choose a download
 
-Open [Releases](https://github.com/soulctcher/Pallida/releases) with an account that has repository access. Get **one** of the following files and `RELEASE-SHA256SUMS` from the same version. The automatic GitHub source archives are for development. The Vellum recipe is for package maintainers. Pallida is not yet in the reManager catalog.
+Open [Releases](https://github.com/soulctcher/Pallida/releases) with an account that has repository access. Get **one** of the following files and `RELEASE-SHA256SUMS` from the same version. The automatic GitHub source archives and the two Vellum build inputs are for development. Pallida is not yet in the reManager catalog.
 
 | Download | When to use it |
 | --- | --- |
@@ -78,11 +78,21 @@ To set the start page, use **Menu → Settings → Home**. You can also pass a p
 
 ## Updates and backups
 
-The bundled browser cannot update itself. Use the [Linux installer](#install-from-your-computer) with a newer release for security fixes, even if you originally placed the folder by hand. Upgrades keep your profile and settings, and save the previous app, runtime, profile and any existing settings under `previous.XXXXXX`.
+The bundled browser cannot update itself. For a manual installation, use the [Linux installer](#install-from-your-computer) with a newer release for security fixes, even if you originally placed the folder by hand. Upgrades keep your profile and settings, and save the previous app, runtime, profile and any existing settings under `previous.XXXXXX`.
 
 - The complete app lives at `/home/root/xovi/exthome/appload/Pallida`. From version 0.6.0, the browser is in the app’s `runtime/` folder.
 - The private directory `/home/root/.local/share/Pallida` holds `home`, `interface.json`, `profile` and backups. Downloads live in `profile/browser/downloads`.
 - **Protect the profile and every backup.** They can contain active sessions, logins and browsing data. Clearing data in the current browser leaves older backups intact.
+
+## Switching to Vellum
+
+These steps apply once a compatible package is available. A manual installation and the candidate Vellum package use the same profile and launcher path.
+
+1. Quit Pallida. Keep a private backup of `/home/root/.local/share/Pallida` outside that directory. Leave the original data in place.
+2. Move the manual `Pallida` folder out of AppLoad. Keep it with the backup until you have checked your bookmarks and settings in the managed version.
+3. Install through reManager or Vellum, then reload AppLoad. Use the package manager for future updates.
+
+If you see **Manual app kept**, remove the package normally, move the manual folder as described above and retry. Normal package removal keeps the private directory. **Purge deletes the profile, downloads, settings and backups inside it** when the managed launcher link is active.
 
 ## Troubleshooting
 
@@ -98,6 +108,8 @@ With Pallida closed and the browser service inactive, move the Pallida AppLoad d
 For rollback, use the exact backup directory printed by the installer. First move the current app, profile and settings to a new private recovery directory. Restore the saved `Pallida/` folder to AppLoad and the matching profile and settings to the private directory. For backups made from versions before 0.6.0, also restore the separate `runtime/` directory beside `profile/`. Preserve ownership and permissions. Keep the newer profile separately. Never force an older browser to open a newer profile. Reload AppLoad and check the version in About.
 
 ## Source code and notices
+
+For versions from 0.6.2, the candidate Vellum recipe uses two files. `Pallida-app-source.tar.gz` contains the application sources, the Go dependency and the launcher artwork. `Pallida-runtime-arm64.tar.gz` contains the prepared browser engine, libraries, fonts and offline notices. Both are tied to the release by SHA-512 in `VELBUILD`. Neither is a complete installation. See the [changelog](https://github.com/soulctcher/Pallida/blob/main/CHANGELOG.md) for changes between versions.
 
 In [Releases](https://github.com/soulctcher/Pallida/releases), select the version shown in **Help → About Pallida**. The source code archive contains Pallida’s MPL 2.0 source, configuration and build scripts. Download `Pallida-sources.tar` from that same release for the browser source and Debian source packages, including packaging changes. `sources.json` identifies the source files and hashes. `versions.json` records the matching binary inputs.
 

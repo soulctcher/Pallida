@@ -4,12 +4,13 @@
 <p align="center">
   <a href="docs/install.md">Install or upgrade</a> ·
   <a href="docs/using-pallida.md">User guide</a> ·
-  <a href="docs/install.md#troubleshooting">Troubleshooting</a>
+  <a href="docs/install.md#troubleshooting">Troubleshooting</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
-  <a href="docs/images/reading.png"><img src="docs/images/reading.png" width="39%" alt="Pallida tabs and toolbar above the illustrated title page of The Tale of Mr. Tod"></a>
-  <a href="docs/images/save-as-pdf.png"><img src="docs/images/save-as-pdf.png" width="39%" alt="Save as PDF offers the visible area or the whole page, with Pallida PDFs as the destination"></a>
+  <a href="docs/images/reading.png"><img src="docs/images/reading.png" width="300" alt="Pallida tabs and toolbar above the illustrated title page of The Tale of Mr. Tod"></a>
+  <a href="docs/images/save-as-pdf.png"><img src="docs/images/save-as-pdf.png" width="300" alt="Save as PDF offers the visible area or the whole page, with Pallida PDFs as the destination"></a>
 </p>
 
 <p align="center"><em>Pallida in the AppLoad emulator, reading Beatrix Potter’s <a href="https://www.gutenberg.org/ebooks/19805">The Tale of Mr. Tod</a>.</em></p>
@@ -18,7 +19,7 @@ Sign in to a site, read an illustrated book in full screen, then save a page as 
 
 ## Get started
 
-**Original Paper Pro only.** Pallida has run on hardware with firmware **3.29.1.0**. Support for other firmware versions is unconfirmed. [GitHub Releases](https://github.com/soulctcher/Pallida/releases) requires repository access. Pallida is not yet listed in Vellum or reManager.
+**Original Paper Pro only.** Pallida has run on hardware with firmware **3.29.1.0**. Support for other firmware versions is unconfirmed. [GitHub Releases](https://github.com/soulctcher/Pallida/releases) requires repository access. Pallida is not yet listed in Vellum or reManager. See the [catalog preview](docs/catalog.md).
 
 > **Back up your tablet first.** Enabling [Developer Mode](https://developer.remarkable.com/documentation/developer-mode) performs a factory reset. If it’s already enabled, leave it on.
 

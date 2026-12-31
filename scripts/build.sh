@@ -12,7 +12,13 @@ cp manifest.json "$out/"
 cp LICENSE THIRD_PARTY_LICENSE "$out/"
 mkdir -p "$out/licenses/go"
 cp licenses/go/LICENSE licenses/go/PATENTS "$out/licenses/go/"
-rsvg-convert -w 256 -h 256 ui/fox.svg > "$out/icon.png"
+# Vellum's offline toolchain has Qt and Go. The release supplies the same
+# rendered icon alongside its SVG source so no package download is needed.
+if [[ -n ${2:-} ]]; then
+    install -m644 "$2" "$out/icon.png"
+else
+    rsvg-convert -w 256 -h 256 ui/fox.svg > "$out/icon.png"
+fi
 cat > build/resources.qrc <<'QRC'
 <RCC><qresource>
 <file alias="ui/AppLoadMain.qml">../ui/AppLoadMain.qml</file>
@@ -30,4 +36,6 @@ cat > build/resources.qrc <<'QRC'
 <file alias="ui/fox.svg">../ui/fox.svg</file>
 </qresource></RCC>
 QRC
-"$(qmake6 -query QT_HOST_LIBEXECS)/rcc" --binary --format-version 2 --no-compress build/resources.qrc -o "$out/resources.rcc"
+# File modification times differ between a checkout and the source archive.
+SOURCE_DATE_EPOCH=1 "$(qmake6 -query QT_HOST_LIBEXECS)/rcc" \
+    --binary --format-version 2 --no-compress build/resources.qrc -o "$out/resources.rcc"

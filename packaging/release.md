@@ -1,6 +1,6 @@
-## Pallida @TAG@ · Public release candidate
+## Pallida @TAG@
 
-This candidate updates the About screen, replaces embedded logos and removes the animated desktop splash. It also corrects the wording of certificate warnings. Certificate verification remains enabled. Existing bookmarks and saved logins stay in your profile.
+@CHANGES@
 
 See `RESOURCE-AUDIT.md` for the scope and limits of the resource review.
 
@@ -17,6 +17,6 @@ Read the [installation and recovery guide](https://github.com/soulctcher/Pallida
 
 ## Package and source files
 
-`VELBUILD` is a candidate recipe for registry maintainers. This release does not add Pallida to reManager or Vellum.
+`VELBUILD` is a candidate recipe for registry maintainers. It builds the interface and Go backend from `Pallida-app-source.tar.gz` and uses the prepared `Pallida-runtime-arm64.tar.gz` for the browser engine, libraries and notices. Neither archive is a standalone app. This release does not add Pallida to reManager or Vellum.
 
 The GitHub source archives contain Pallida and its modifications under MPL 2.0. `Pallida-sources.tar` contains the corresponding upstream browser and Debian sources. `versions.json` lists binary inputs and `sources.json` lists source packages and hashes. These are optional downloads.

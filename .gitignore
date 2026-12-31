@@ -12,4 +12,5 @@ __pycache__/
 /docs/*.md
 !/docs/install.md
 !/docs/using-pallida.md
+!/docs/catalog.md
 /scripts/emulator.sh

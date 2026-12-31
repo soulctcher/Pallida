@@ -9,17 +9,35 @@ url="https://github.com/$upstream_author/Pallida"
 arch="aarch64"
 license="MPL-2.0 AND LicenseRef-Pallida-Bundled-Components"
 depends="appload !rm1 !rm2 !rmppm !rmppmove !rmppure remarkable-os>=3.29.1.0 remarkable-os<3.30"
-readmeurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v$pkgver/README.md"
-source="$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/Pallida-AppLoad-arm64.tar.gz"
-builddir="$srcdir/Pallida"
+readmeurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v$pkgver/docs/catalog.md"
+changelogurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v$pkgver/CHANGELOG.md"
+source="
+$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/Pallida-app-source.tar.gz
+$pkgname-runtime-$pkgver.tar.gz::$url/releases/download/v$pkgver/Pallida-runtime-arm64.tar.gz
+"
+image="eeems/vellum-toolchain:6.0.112-aarch64"
+
+build() {
+	set -e
+	cd "$builddir"
+	export GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=vendor
+	./scripts/build.sh arm64 icon.png
+	mv "$srcdir"/pallida-runtime/runtime build/runtime
+	./scripts/configure.sh runtime
+}
 
 package() {
-	test -x "$builddir"/backend/entry
-	test -x "$builddir"/runtime/pallida/pallida-bin
-	test -s "$builddir"/resources.rcc
+	set -e
+	_app="$pkgdir"/home/root/.vellum/share/pallida
 	install -d "$pkgdir"/home/root/.vellum/share
-	cp -a "$builddir" "$pkgdir"/home/root/.vellum/share/pallida
-	install -Dm644 "$builddir"/licenses/notices/README.txt \
+	# Keep relative runtime links without inheriting the compiler user's UID.
+	cp -RP "$builddir"/build/arm64/Pallida "$_app"
+	cp -RP "$builddir"/build/runtime "$_app"/runtime
+	cp -RP "$srcdir"/pallida-runtime/notices "$_app"/licenses/notices
+	test -x "$_app"/backend/entry
+	test -x "$_app"/runtime/pallida/pallida-bin
+	test -s "$_app"/resources.rcc
+	install -Dm644 "$_app"/licenses/notices/README.txt \
 		"$pkgdir"/home/root/.vellum/licenses/pallida/LicenseRef-Pallida-Bundled-Components
 }
 
@@ -53,5 +71,7 @@ postdeinstall() {
 	fi
 }
 
-sha512sums='@SHA512@
-pallida-@VERSION@.tar.gz'
+sha512sums='@SOURCE_SHA512@
+pallida-@VERSION@.tar.gz
+@RUNTIME_SHA512@
+pallida-runtime-@VERSION@.tar.gz'
