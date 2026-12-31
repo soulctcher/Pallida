@@ -10,6 +10,8 @@ export GOCACHE=${GOCACHE:-"$PWD/build/go-cache"}
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$out/backend/entry" ./backend
 cp manifest.json "$out/"
 cp LICENSE THIRD_PARTY_LICENSE "$out/"
+mkdir -p "$out/licenses/go"
+cp licenses/go/LICENSE licenses/go/PATENTS "$out/licenses/go/"
 rsvg-convert -w 256 -h 256 ui/fox.svg > "$out/icon.png"
 cat > build/resources.qrc <<'QRC'
 <RCC><qresource>

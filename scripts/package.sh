@@ -25,13 +25,18 @@ tar --owner=0 --group=0 -C build/arm64 -cf - Pallida -C .. runtime | gzip -6 > d
 cd dist
 sha256sum Pallida.tar.gz install.sh versions.json > SHA256SUMS
 sha512sum Pallida.tar.gz > Pallida.tar.gz.sha512
-python3 - <<'PY'
+PYTHONPATH=../scripts python3 - <<'PY'
+from pathlib import Path
 from zipfile import ZipFile
+from notices import add_notices
 
 # Keep the already compressed payload intact. Also retain separate assets
 # for scripted installs and package managers.
-with ZipFile("Pallida-install.zip", "w") as archive:
+pending = Path("Pallida-install.zip.tmp")
+with ZipFile(pending, "w") as archive:
+    add_notices(archive, Path("../build"))
     for name in ("install.sh", "Pallida.tar.gz", "versions.json", "SHA256SUMS"):
         archive.write(name)
     archive.write("../docs/install.md", "INSTALL.md")
+pending.replace("Pallida-install.zip")
 PY

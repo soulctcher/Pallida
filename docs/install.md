@@ -16,9 +16,11 @@ Use a trusted build. A checksum verifies file integrity. It cannot authenticate 
 
 Extract `Pallida-install.zip` into a new directory on your computer. Keep `Pallida.tar.gz` compressed. The GitHub source archives do not contain the browser.
 
+Open `LICENSES/README.txt` in the extracted folder for the application, browser, library and font notices. The license pages and texts are available offline.
+
 ## Install from your computer
 
-Quit Pallida or PaperFox, leave the tablet awake and open a terminal in the directory containing the four files. Replace `TABLET_ALIAS` in each command with the same target you used above.
+Quit Pallida or PaperFox, leave the tablet awake and open a terminal in the directory containing `install.sh`. Replace `TABLET_ALIAS` in each command with the same target you used above.
 
 1. Verify the files. Stop if any check fails.
 

@@ -46,6 +46,14 @@ libmount1 libselinux1 libpcre2-8-0 libblkid1 libsystemd0 libatspi2.0-0t64 libxts
 libcap2 libcloudproviders0 fonts-dejavu-core fonts-liberation
 """.split()
 
+# Only take documents from these packages. GCC libraries share their copyright
+# directory and GTK shares two documents. Debian's license texts live in base-files.
+DOCUMENTATION = {
+    "base-files": (),
+    "gcc-14-base": ("libatomic1", "libgcc-s1", "libstdc++6"),
+    "libgtk-3-common": ("libgtk-3-0t64",),
+}
+
 
 def fetch(url, name, digest=None):
     path = CACHE / name
@@ -132,7 +140,7 @@ def index(archive, suite, key, primary):
     packages = {}
     for section in lzma.decompress(data.read_bytes()).decode().split("\n\n"):
         name = section.partition("\n")[0].removeprefix("Package: ")
-        if name not in PACKAGES:
+        if name not in PACKAGES and name not in DOCUMENTATION:
             continue
         fields = dict(re.findall(r"^(Version|SHA256|Filename): (.+)$", section, re.M))
         packages[name] = (
@@ -165,6 +173,12 @@ def mozilla(version):
 
 
 def unpack(deb, root):
+    if deb.stem in DOCUMENTATION:
+        prefixes = (f"usr/share/doc/{deb.stem}/",)
+        if deb.stem == "base-files":
+            prefixes += ("usr/share/common-licenses/",)
+    else:
+        prefixes = ("usr/lib/aarch64-linux-gnu/", "usr/share/fonts/", "usr/share/doc/")
     part = next(
         x
         for x in subprocess.check_output(["ar", "t", deb], text=True).splitlines()
@@ -174,9 +188,7 @@ def unpack(deb, root):
     with tarfile.open(fileobj=io.BytesIO(data)) as archive:
         for entry in archive:
             name = entry.name.removeprefix("./")
-            if name.startswith(
-                ("usr/lib/aarch64-linux-gnu/", "usr/share/fonts/", "usr/share/doc/")
-            ):
+            if name.startswith(prefixes):
                 if entry.isfile() or entry.issym() or entry.islnk():
                     archive.extract(entry, root, filter="data")
 
@@ -185,8 +197,15 @@ def build(version):
     packages = {}
     for args in DEBIAN:
         packages.update(index(*args))
-    if missing := set(PACKAGES) - packages.keys():
+    if missing := (set(PACKAGES) | DOCUMENTATION.keys()) - packages.keys():
         raise ValueError(f"Packages missing: {missing}")
+    for docs, users in DOCUMENTATION.items():
+        for name in users:
+            # A binary-only rebuild can add +bN to an architecture's version.
+            if re.sub(r"\+b\d+$", "", packages[name][2]) != re.sub(
+                r"\+b\d+$", "", packages[docs][2]
+            ):
+                raise ValueError(f"Version mismatch between {name} and {docs}")
     print("Fetching verified dependencies for browser engine", version, flush=True)
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         browser = pool.submit(mozilla, version)
@@ -237,7 +256,12 @@ def build(version):
     subprocess.run([BUILD.parent / "scripts/firefox-config.sh", "runtime"], check=True)
     (root / "versions.json").write_text(
         json.dumps(
-            dict(engine=version, sha512=digest, packages=packages),
+            dict(
+                engine=version,
+                sha512=digest,
+                packages=packages,
+                documentationOnly=sorted(DOCUMENTATION),
+            ),
             indent=2,
             sort_keys=True,
         )

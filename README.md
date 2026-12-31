@@ -46,4 +46,4 @@ Pallida is built on open source browser technology from Mozilla and its contribu
 
 Pallida is by Erik Winblad, with development assistance from Codex and GPT-6.3 Astra. The name comes from the pale fox, [*Vulpes pallida*](https://www.thewildlifediaries.com/types-of-foxes-and-where-to-see-them-in-the-wild/). This project is independent of reMarkable.
 
-Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser runtime, [Debian libraries and fonts](https://deb.debian.org/) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses.
+Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser runtime, [Debian libraries and fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. The installer ZIP includes a `LICENSES` folder with offline copies of the notices.
