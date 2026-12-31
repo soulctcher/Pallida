@@ -23,13 +23,13 @@ for dir in "$dest" "$dest/defaults" "$dest/defaults/pref" "$dest/distribution"; 
     [[ ! -L "$dir" ]] || { echo "Refusing linked browser directory $dir" >&2; exit 1; }
 done
 python3 scripts/identity.py "$dest"
-install -Dm644 firefox/pallida.js "$dest/defaults/pref/pallida.js"
+install -Dm644 browser/pallida.js "$dest/defaults/pref/pallida.js"
 tmp=$(mktemp "$dest/pallida.cfg.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-sed -e '/@include bookmarks/r firefox/bookmarks.js' \
-    -e '/@include page-tools/r firefox/page-tools.js' \
-    firefox/pallida.cfg > "$tmp"
+sed -e '/@include bookmarks/r browser/bookmarks.js' \
+    -e '/@include page-tools/r browser/page-tools.js' \
+    browser/pallida.cfg > "$tmp"
 chmod 0644 "$tmp"
 mv -fT "$tmp" "$dest/pallida.cfg"
 trap - EXIT
-install -Dm644 firefox/policies.json "$dest/distribution/policies.json"
+install -Dm644 browser/policies.json "$dest/distribution/policies.json"
