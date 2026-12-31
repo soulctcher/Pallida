@@ -19,6 +19,9 @@ import tempfile
 
 BUILD = Path(__file__).resolve().parents[1] / "build"
 CACHE = BUILD / "cache"
+# Set only in the offline package builder, after the package manager has
+# checked each distfile. Live release selection always checks current expiry.
+SNAPSHOT = None
 FEED = "https://product-details.mozilla.org/1.0/firefox_versions.json"
 MOZ_KEY = "14F26682D0916CDD81E37B6D61B7B526D98F0353"
 MOZ_SIGNER = "827E658608679618CD349F93678E455D76767AA3"
@@ -60,8 +63,10 @@ def fetch(url, name, digest=None):
     path = CACHE / name
 
     def valid():
-        if not path.is_file() or not digest:
+        if not path.is_file():
             return False
+        if not digest:
+            return SNAPSHOT is not None
         with path.open("rb") as f:
             return (
                 hashlib.file_digest(
@@ -71,6 +76,8 @@ def fetch(url, name, digest=None):
             )
 
     if not valid():
+        if SNAPSHOT is not None:
+            raise ValueError(f"Missing or incorrect offline input: {name}")
         subprocess.run(
             [
                 "curl",
@@ -125,7 +132,11 @@ def verified_index(server, suite, part, suffix=""):
     release = CACHE / (suite + ".asc")
     text = release.read_text()
     expiry = re.search(r"^Valid-Until: (.+)$", text, re.M)
-    if expiry and parsedate_to_datetime(expiry[1]) < datetime.now(timezone.utc):
+    as_of = SNAPSHOT or datetime.now(timezone.utc)
+    issued = re.search(r"^Date: (.+)$", text, re.M)
+    if not issued or parsedate_to_datetime(issued[1]) > as_of:
+        raise ValueError("Future or undated index for " + suite)
+    if expiry and parsedate_to_datetime(expiry[1]) < as_of:
         raise ValueError("Expired index for " + suite)
     checksum = re.search(r"^ ([a-f0-9]{64}) +\d+ " + re.escape(part) + "$", text, re.M)[
         1

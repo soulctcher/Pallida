@@ -12,13 +12,7 @@ cp manifest.json "$out/"
 cp LICENSE THIRD_PARTY_LICENSE "$out/"
 mkdir -p "$out/licenses/go"
 cp licenses/go/LICENSE licenses/go/PATENTS "$out/licenses/go/"
-# Vellum's offline toolchain has Qt and Go. The release supplies the same
-# rendered icon alongside its SVG source so no package download is needed.
-if [[ -n ${2:-} ]]; then
-    install -m644 "$2" "$out/icon.png"
-else
-    rsvg-convert -w 256 -h 256 ui/fox.svg > "$out/icon.png"
-fi
+install -m644 packaging/artwork/icon.png "$out/icon.png"
 cat > build/resources.qrc <<'QRC'
 <RCC><qresource>
 <file alias="ui/AppLoadMain.qml">../ui/AppLoadMain.qml</file>

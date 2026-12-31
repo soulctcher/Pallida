@@ -2,6 +2,8 @@
 """Set Pallida display names and graphics in the verified staging tree only."""
 
 from functools import cache
+from hashlib import sha256
+import json
 from pathlib import Path
 import re
 import shutil
@@ -13,6 +15,7 @@ from omni import replace_resources
 
 ROOT = Path(__file__).resolve().parents[1]
 BROWSER = ROOT / "build/runtime/pallida"
+ARTWORK = ROOT / "packaging/artwork"
 CONVERT = shutil.which("magick") or "convert"
 EXTENSIONS = {".svg", ".ico", ".png", ".webp", ".gif"}
 LABELS = {
@@ -287,8 +290,38 @@ def render(role, path, old):
             if attribute in previous.attrib:
                 canvas.set(attribute, previous.get(attribute))
         return ET.tostring(canvas)
-    if suffix == ".ico":
-        return raster(role, suffix, 256, 256)
+    key = artwork_key(role, suffix, old)
+    name = artwork().get(key)
+    if name is None:
+        raise ValueError(
+            f"Review changed artwork for {path} and run scripts/artwork.py"
+        )
+    return (ARTWORK / name).read_bytes()
+
+
+def artwork_key(role, suffix, original):
+    return role + suffix + "/" + sha256(original).hexdigest()
+
+
+@cache
+def artwork():
+    index = json.loads((ARTWORK / "index.json").read_text())
+    for name, digest in index["sources"].items():
+        if sha256((ROOT / "ui" / name).read_bytes()).hexdigest() != digest:
+            raise ValueError(
+                f"Changed {name}. Refresh the artwork with scripts/artwork.py"
+            )
+    # A local package may be rebuilt from an already branded runtime.
+    images = index["images"]
+    for key, name in list(images.items()):
+        role = key.partition("/")[0]
+        images[role + "/" + sha256((ARTWORK / name).read_bytes()).hexdigest()] = name
+    return images
+
+
+def dimensions(path, old):
+    if Path(path).suffix == ".ico":
+        return 256, 256
     fmt = "-[0]"  # Some upstream .png assets contain AVIF data.
     size = subprocess.check_output(
         [CONVERT, fmt, "-format", "%w %h", "info:"], input=old
@@ -296,7 +329,7 @@ def render(role, path, old):
     width, height = map(int, size.split())
     if not (0 < width <= 4096 and 0 < height <= 4096):
         raise ValueError(f"Check the new asset dimensions for {path}")
-    return raster(role, suffix, width, height)
+    return width, height
 
 
 def main():

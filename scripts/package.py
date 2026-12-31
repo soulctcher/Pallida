@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
-"""Prepare the AppLoad downloads and the two offline Vellum build inputs."""
+"""Prepare the self-contained AppLoad download and local installer."""
 
 from contextlib import contextmanager
 from gzip import GzipFile
 from hashlib import file_digest
 from io import BytesIO
 import json
-import os
 from pathlib import Path
 import re
 import shutil
 import stat
-import subprocess
 import tarfile
-from tempfile import TemporaryDirectory
-from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from notices import notices
@@ -26,8 +22,6 @@ RUNTIME = BUILD / "runtime"
 DIST = ROOT / "dist"
 PAYLOAD = DIST / "Pallida-AppLoad-arm64.tar.gz"
 APP_ZIP = DIST / "Pallida-AppLoad.zip"
-SOURCE = DIST / "Pallida-app-source.tar.gz"
-ENGINE = DIST / "Pallida-runtime-arm64.tar.gz"
 
 
 def digest(path, algorithm="sha256"):
@@ -136,80 +130,6 @@ def appload_zip():
     pending.replace(APP_ZIP)
 
 
-def archive_runtime(copies):
-    # The Vellum build installs these files from the matching application source.
-    generated = {
-        "pallida-runtime/runtime/pallida/pallida.cfg",
-        "pallida-runtime/runtime/pallida/defaults/pref/pallida.js",
-        "pallida-runtime/runtime/pallida/distribution/policies.json",
-    }
-
-    def runtime_file(info):
-        if info.name in generated:
-            generated.remove(info.name)
-            return None
-        return normalize(info)
-
-    with archive(ENGINE) as tar:
-        tar.add(RUNTIME, "pallida-runtime/runtime", filter=runtime_file)
-        if generated:
-            raise ValueError(f"Missing generated configuration: {sorted(generated)}")
-        add_notices(tar, "pallida-runtime", copies)
-
-
-def archive_source(version):
-    # Use the compiler's target-specific input list. Never copy the checkout,
-    # local browser profiles or previously built executables into the bundle.
-    env = dict(
-        os.environ,
-        GOOS="linux",
-        GOARCH="arm64",
-        CGO_ENABLED="0",
-        GOCACHE=str(BUILD / "go-cache"),
-    )
-    package = json.loads(
-        subprocess.check_output(["go", "list", "-json", "./backend"], cwd=ROOT, env=env)
-    )
-    resources = ElementTree.parse(BUILD / "resources.qrc")
-    names = [
-        "go.mod",
-        "go.sum",
-        "LICENSE",
-        "THIRD_PARTY_LICENSE",
-        "licenses/go/LICENSE",
-        "licenses/go/PATENTS",
-        "manifest.json",
-        "scripts/build.sh",
-        "scripts/configure.sh",
-        "scripts/identity.py",
-        "browser/pallida.cfg",
-        "browser/pallida.js",
-        "browser/bookmarks.js",
-        "browser/page-tools.js",
-        "browser/policies.json",
-        *(node.attrib["alias"] for node in resources.iter("file")),
-        *(f"backend/{name}" for name in package["GoFiles"] + package["EmbedFiles"]),
-    ]
-    with TemporaryDirectory(dir=BUILD) as tmp:
-        tree = Path(tmp) / f"pallida-{version}"
-        for name in names:
-            path = ROOT / name
-            if (
-                not path.is_file()
-                or path.resolve() != path
-                or ".." in path.parts
-                or not path.is_relative_to(ROOT)
-            ):
-                raise ValueError(f"Invalid source input: {name}")
-            (tree / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(path, tree / name)
-        shutil.copy(BUILD / "arm64/Pallida/icon.png", tree)
-        for action in ("verify", "vendor"):
-            subprocess.run(["go", "mod", action], cwd=tree, env=env, check=True)
-        with archive(SOURCE) as tar:
-            tar.add(tree, tree.name, filter=normalize)
-
-
 def release_notes(version):
     changelog = (ROOT / "CHANGELOG.md").read_text()
     sections = re.split(r"^## (.+)$", changelog, flags=re.M)
@@ -223,6 +143,15 @@ def release_notes(version):
     return template.replace("@TAG@", f"v{version}").replace(
         "@CHANGES@", sections[2].strip()
     )
+
+
+def app_notices(metadata):
+    copies = notices(BUILD, metadata["pallida"])
+    # Keep verified upstream source locations available inside the one download.
+    copies["sources.json"] = (
+        json.dumps(source_files(metadata), indent=2, sort_keys=True) + "\n"
+    ).encode()
+    return copies
 
 
 def main():
@@ -239,15 +168,9 @@ def main():
     (DIST / "versions.json").write_text(
         json.dumps(metadata, indent=2, sort_keys=True) + "\n"
     )
-    copies = notices(BUILD, version)
-    # Keep verified upstream source locations available inside the one download.
-    copies["sources.json"] = (
-        json.dumps(source_files(metadata), indent=2, sort_keys=True) + "\n"
-    ).encode()
-    archive_source(version)
+    copies = app_notices(metadata)
     archive_app(copies)
     appload_zip()
-    archive_runtime(copies)
     shutil.copy2(ROOT / "scripts/install.sh", DIST)
     inputs = [PAYLOAD, DIST / "install.sh", DIST / "versions.json"]
     (DIST / "SHA256SUMS").write_text(
@@ -261,16 +184,8 @@ def main():
             archive.write(path, path.name)
         archive.write(ROOT / "docs/install.md", "INSTALL.md")
     pending.replace(DIST / "Pallida-Linux-installer.zip")
-    template = (ROOT / "packaging/VELBUILD.in").read_text()
-    (DIST / "VELBUILD").write_text(
-        template.replace("@VERSION@", version)
-        .replace("@SOURCE_SHA512@", digest(SOURCE, "sha512"))
-        .replace("@RUNTIME_SHA512@", digest(ENGINE, "sha512"))
-    )
     (DIST / "RELEASE.md").write_text(notes.replace("@APP_SHA256@", digest(APP_ZIP)))
-    print(
-        f"Packaged Pallida {version} with {len(copies)-1} notices and a pinned Vellum recipe"
-    )
+    print(f"Packaged Pallida {version} with {len(copies)-1} notices")
 
 
 if __name__ == "__main__":

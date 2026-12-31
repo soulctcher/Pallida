@@ -285,9 +285,9 @@ def main():
     if zip_hash not in (DIST / "RELEASE.md").read_text():
         raise ValueError("AppLoad ZIP checksum missing from the release notes")
     review = defaultdict(dict)
-    for folder in ("ui", "docs/images"):
+    for folder in ("ui", "docs/images", "packaging/artwork"):
         for path in (ROOT / folder).rglob("*"):
-            if path.suffix.lower() in MEDIA:
+            if path.suffix.lower() in MEDIA or path.name == "index.json":
                 review["project_art"][str(path.relative_to(ROOT))] = file_hash(path)
     totals = defaultdict(int)
     with tarfile.open(source, "r|xz") as t:

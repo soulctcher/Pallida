@@ -69,7 +69,7 @@ jobs:
       - name: Build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y qt6-base-dev-tools qmake6 librsvg2-bin imagemagick binutils gnupg
+          sudo apt-get install --no-install-recommends -y qt6-base-dev-tools qmake6 binutils gnupg
       - name: Verify and assemble ARM64 package
         run: |
           go mod verify
@@ -78,7 +78,27 @@ jobs:
           ./scripts/release.sh
           cd dist
           sha256sum -c RELEASE-SHA256SUMS
-          cat RELEASE-SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "Pallida $(jq -r .pallida versions.json) · Engine $VERSION · $GITHUB_SHA"
+            echo
+            echo "Verified $(grep -c '::https://' VELBUILD) upstream inputs. Review the resource audit and test the candidate before releasing."
+            echo
+            echo '```'
+            cat RELEASE-SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the verified inputs and audit for manual review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pallida-review-${{ env.VERSION }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            dist/VELBUILD
+            dist/versions.json
+            dist/sources.json
+            dist/RESOURCE-AUDIT.md
+            dist/RELEASE-SHA256SUMS
       # A push or scheduled build cannot publish a release.
       - name: Create a Pallida prerelease
         if: github.event_name == 'workflow_dispatch' && inputs.publish == true
