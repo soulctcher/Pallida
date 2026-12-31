@@ -340,14 +340,14 @@ def main():
     (DIST / "RESOURCE-AUDIT.md").write_text(
         f"""# Pallida {versions['pallida']} resource review
 
-The primary download, `Pallida-AppLoad.zip`, has SHA-256 digest `{zip_hash}`. Every file, link, directory and Unix mode matches the app in the Linux installer. The installer's internal tarball has SHA-256 digest `{payload_hash}`.
+The release download, `Pallida-AppLoad.zip`, has SHA-256 digest `{zip_hash}`. Every file, link, directory and Unix mode matches the local build payload with SHA-256 digest `{payload_hash}`.
 
 ## Checks on this build
 
 - Compared {totals['entries']:,} shipped entries in both browser resource archives with the matching engine {versions['engine']} download. Checked file order, the startup set and every unchanged entry byte for byte.
 - Verified {totals['graphics']} replacement graphics, including standalone icons, and changes to {totals['text']} text resources in the archives. Omitted {totals['removed']} files covering the unused desktop animation and a cached search icon with its metadata. Fresh profiles omit the upstream promotional bookmarks and their embedded icons.
 - Compared the inventory of {len(review['media']):,} upstream media files, {len(review['embedded'])} resources with embedded artwork or image references, and the identified product and vendor references against the reviewed record in `packaging/resource-review.json`.
-- Checked the compiled About text, application identity, README, catalog overview, changelog, user guide, installation instructions, installer, Vellum recipe and release notes. Matched the project’s artwork and documentation screenshots to the reviewed files.
+- Checked the compiled About text, application identity, README, overview, changelog, user guide, installation instructions, packaging files and release notes. Matched the project’s artwork and documentation screenshots to the reviewed files.
 
 ## Scope
 
