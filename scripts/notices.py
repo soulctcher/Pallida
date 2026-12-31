@@ -103,7 +103,7 @@ Pallida is not officially associated with Mozilla or its products.
 Mozilla and Firefox are trademarks of Mozilla.org in the U.S. and other countries.
 
 debian/usr/share/doc/ contains the copyright notice for each package listed in
-versions.json. For references to /usr/share/common-licenses/ see the matching
+Pallida/runtime/versions.json. For references to /usr/share/common-licenses/ see the matching
 file under debian/usr/share/common-licenses/. That directory is a reference
 collection. Each component's notice identifies the licenses that apply to it.
 
@@ -114,12 +114,11 @@ and browser/browser-license.html for Twemoji. The PDF viewer's internal font
 resources have separate notices under browser/toolkit/chrome/pdfjs/content/web/standard_fonts/.
 Pallida reads additional system fonts from the tablet. Those files stay on the device.
 
-Get the source for Pallida {version} and its runtime from
-https://github.com/soulctcher/Pallida/releases/tag/v{version}
+Pallida {version} source, configuration and build scripts under MPL 2.0
+https://github.com/soulctcher/Pallida/tree/v{version}
 
-The source code archive contains Pallida, its configuration and build scripts
-under MPL 2.0. Pallida-sources.tar contains the matching upstream browser and
-Debian sources. See sources.json for file hashes and the input packages for
-each source. These downloads are optional for installation.
+Open sources.json in this directory for the matching upstream browser and
+Debian source download URLs, checksums and package versions. The sources
+are optional for installation.
 """.encode()
     return copies

@@ -1,5 +1,12 @@
 # Pallida changes
 
+## 0.7.0
+
+- Press **Ctrl+M** on the Type Folio to open the menu. Move the highlight with the arrow keys and press **Enter** to choose an item.
+- **Esc** dismisses Pallida dialogs even when a text field has focus. Reserved tablet shortcuts stay with reMarkable.
+- Install or upgrade from one download, **Pallida-AppLoad.zip**. The ZIP includes license notices and a list of source files with download links and checksums.
+- This release also includes the system font support, page loading indicators and Stop controls added since the last prerelease.
+
 ## 0.6.5
 
 - Tapping a clickable cover or image card now gives the same feedback as following a title link.
@@ -18,9 +25,7 @@
 ## 0.6.2
 
 - Added `Pallida-AppLoad.zip` with one complete folder for fresh installs. The separate Linux installer is now called `Pallida-Linux-installer.zip`.
-- Added an overview for reManager with first-use instructions and a screenshot.
 - Added version history for the Changelog tab.
-- Changed the candidate Vellum recipe to compile the browser interface and its Go backend from source. The browser engine and system libraries are still prebuilt.
 
 ## 0.6.1
 
@@ -31,4 +36,4 @@
 ## 0.6.0
 
 - Combined the app and browser runtime in one AppLoad folder. Profiles and settings stay outside the installation folder.
-- Added a manual installation archive, a candidate Vellum recipe and matching upstream source downloads.
+- Added a manual installation archive and matching upstream source downloads.

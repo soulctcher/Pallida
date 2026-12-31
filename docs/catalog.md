@@ -1,6 +1,6 @@
 Read the web on the original reMarkable Paper Pro. Save a page to **My files** to mark it up with your Marker.
 
-**Before installing**, check for an existing manual copy of Pallida. Keep one installation method per tablet to protect your profile. [Installation and recovery guide](https://github.com/soulctcher/Pallida/blob/main/docs/install.md)
+[Install or upgrade from the AppLoad ZIP](https://github.com/soulctcher/Pallida/blob/main/docs/install.md)
 
 ## Open your first page
 

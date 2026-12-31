@@ -362,20 +362,46 @@ Rectangle {
     onPageHeightChanged: resize.restart()
     onResolutionChanged: resize.restart()
     Component.onCompleted: forceActiveFocus()
+    function menuShortcut(event) {
+        return event.key === Qt.Key_M && event.modifiers === Qt.ControlModifier &&
+               ready && !fatal && !editingAddress && !finding && (!panels.visible || panels.dropdown)
+    }
+    // The host window can dispatch shortcuts before ordinary key presses.
+    // Claim only the keys handled by this focused browser.
+    Keys.onShortcutOverride: event => {
+        const menuKey = panels.dropdown && (event.modifiers & ~Qt.KeypadModifier) === 0 &&
+            [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right, Qt.Key_Return, Qt.Key_Enter].includes(event.key)
+        if (menuKey || menuShortcut(event) ||
+            (event.key === Qt.Key_Escape && (panels.visible || loading || (ready && !fatal))))
+            event.accepted = true
+    }
     Keys.onPressed: event => {
-        if (loading && !editingAddress && !panels.visible && !finding && event.key===Qt.Key_Escape) {
+        if (menuShortcut(event)) {
+            event.accepted = true
+            if (event.isAutoRepeat || panels.busy) return
+            if (panels.visible) panels.close()
+            else {
+                showMenu()
+                panels.firstChoice()
+            }
+            return
+        }
+        if (event.key === Qt.Key_Tab && (event.modifiers & Qt.ControlModifier)) return
+        if (panels.visible) {
+            event.accepted = true
+            if (event.key === Qt.Key_Escape) {
+                if (!event.isAutoRepeat) panels.dismissPanel()
+            } else if (panels.dropdown) panels.navigate(event)
+            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) panels.key("Enter")
+            else if (event.key === Qt.Key_Tab) panels.key("Tab")
+            return
+        }
+        if (loading && !editingAddress && !finding && event.key===Qt.Key_Escape) {
             stopLoading()
             event.accepted=true
             return
         }
         if (!ready || editingAddress) return
-        if (panels.visible) {
-            if (event.key === Qt.Key_Escape) panels.back()
-            else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) panels.key("Enter")
-            else if (event.key === Qt.Key_Tab) panels.key("Tab")
-            event.accepted = true
-            return
-        }
         const ctrl=!!(event.modifiers & Qt.ControlModifier)
         if (event.key===Qt.Key_F5 || (ctrl && event.key===Qt.Key_R)) action("reload")
         else if (ctrl && event.key===Qt.Key_F) showFind()
@@ -390,7 +416,6 @@ Rectangle {
         else if (ctrl && event.key===Qt.Key_O && (event.modifiers&Qt.ShiftModifier)) panels.load("bookmarks")
         else if (ctrl && event.key===Qt.Key_T) action("newTab")
         else if (ctrl && event.key===Qt.Key_W) {if(tabs>1)action("closeTab");else close()}
-        else if (ctrl && event.key===Qt.Key_Tab) action("nextTab")
         else if (ctrl && event.key===Qt.Key_P && (event.modifiers & Qt.ShiftModifier)) action("privateTab")
         else if (ctrl && event.key===Qt.Key_P) panels.open("print")
         else if (ctrl && event.key===Qt.Key_H) panels.load("history")

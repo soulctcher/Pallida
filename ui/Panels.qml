@@ -61,6 +61,51 @@ Item {
     }
     Timer {id:promptTimer;interval:600;repeat: true;running:panes.pendingDownloads.length>0;onTriggered:panes.promptDownload()}
     readonly property bool dropdown: mode === "menu" || mode === "help" || mode === "more"
+    property Item menuFocus: null
+    // Use the visible menu order for keyboard navigation.
+    // Only the marked rows (tabs and zoom) have horizontal choices.
+    function menuRows() {
+        const rows = []
+        if (!dropdown || !body.item) return rows
+        for (const item of body.item.children) {
+            const choices = item.menuRow ? Array.from(item.children) : [item]
+            const row = choices.filter(c => c.visible && c.enabled && typeof c.activateMenuItem === "function")
+            if (row.length) rows.push(row)
+        }
+        return rows
+    }
+    function firstChoice(from) {
+        const rows = menuRows()
+        if (!rows.length) return
+        const previous = from && rows.find(row => row[0].submenu === from)
+        menuFocus = (previous || rows[0])[0]
+    }
+    function navigate(event) {
+        if (busy) return
+        const rows = menuRows()
+        if (!rows.length) return
+        const key = event.key
+        const index = rows.findIndex(row => row.includes(menuFocus))
+        if (index < 0) {
+            if (key === Qt.Key_Up) menuFocus = rows[rows.length-1][0]
+            else if (key === Qt.Key_Down || key === Qt.Key_Right) firstChoice()
+            else if (key === Qt.Key_Left && mode !== "menu") back()
+            return
+        }
+        const row = rows[index], col = row.indexOf(menuFocus)
+        if (key === Qt.Key_Up || key === Qt.Key_Down) {
+            const delta = key === Qt.Key_Up ? -1 : 1
+            menuFocus = rows[(index + delta + rows.length) % rows.length][0]
+        } else if (key === Qt.Key_Left) {
+            if (col > 0) menuFocus = row[col-1]
+            else if (mode !== "menu") back()
+        } else if (key === Qt.Key_Right) {
+            if (col+1 < row.length) menuFocus = row[col+1]
+            else if (menuFocus.submenu && !event.isAutoRepeat) menuFocus.activateMenuItem()
+        } else if ((key === Qt.Key_Return || key === Qt.Key_Enter) && !event.isAutoRepeat) {
+            menuFocus.activateMenuItem()
+        }
+    }
     readonly property real u: Math.min(shell.u, (height - (dropdown ? shell.bar : 0) - 10) /
                                          (dropdown ? 776 : mode==="bookmarks" ? 693 : mode==="editor" && edit.kind==="login" ? 455 : 620))
     readonly property real inner: sheet.width - 32*u
@@ -142,6 +187,9 @@ Item {
     }
 
     function open(name) {
+        const from = mode
+        const keyboardMenu = !!menuFocus
+        menuFocus = null
         if(name && shell.finding) shell.hideFind()
         if(name==="settings") chooseFrom=""
         if (name==="tabs") tabPage=Math.max(0,Math.floor(shell.tabList.findIndex(t=>t.id===shell.activeTab)/5))
@@ -151,6 +199,7 @@ Item {
         focusField = null
         alert = ""
         mode = name
+        if (keyboardMenu && dropdown) firstChoice(from)
     }
     function close() {
         if (!visible) return
@@ -166,6 +215,12 @@ Item {
         edit = ({})
         listing = ({items:[], page:0, total:0})
         logins = ({items:[], page:0, count:0})
+    }
+    function dismissPanel() {
+        if (busy) return
+        shell.keyboardOpen = false
+        if (mode === "settings" || mode === "bookmarks") close()
+        else back()
     }
     function back() {
         if (busy) return
@@ -418,7 +473,14 @@ Item {
         textFormat: Text.PlainText; wrapMode: Text.Wrap
         elide: Text.ElideRight
     }
-    component Button: ControlKey { unit: panes.u; guard: panes.shell; framed: true }
+    component MenuRow: Row { readonly property bool menuRow: true }
+    component Button: ControlKey {
+        id: button
+        unit: panes.u; guard: panes.shell; framed: true
+        readonly property bool menuCurrent: panes.menuFocus === button
+        selected: menuCurrent
+        function activateMenuItem() { tapped() }
+    }
     component Heading: Row {
         property string title
         property bool backButton: false
@@ -434,6 +496,9 @@ Item {
     component Rule: Rectangle { width: panes.inner; color:"#b6b6b2"; height:Math.max(1,panes.u) }
     component Entry: Rectangle {
         id: entry
+        readonly property bool menuCurrent: panes.menuFocus === entry
+        property string submenu: ""
+        function activateMenuItem() { clicked() }
         property string label
         property string caption
         property string symbol
@@ -445,7 +510,9 @@ Item {
         width: panes.inner
         height: (caption ? 64 : 49)*panes.u
         radius: 5*panes.u
-        color: hit.pressed ? "#dadad7" : "transparent"
+        color: hit.pressed || menuCurrent ? "#dadad7" : "transparent"
+        border.color: "#202020"
+        border.width: menuCurrent ? Math.max(2, 2*panes.u) : 0
         opacity: enabled ? 1 : .65
         Button {
             visible: !!entry.symbol; icon: entry.symbol; enabled:false; opacity:1
@@ -473,7 +540,7 @@ Item {
     Component {
         id: menu
         Column {
-            Row {
+            MenuRow {
                 Entry { width:panes.inner-67*panes.u;label:"New Tab";symbol:"new";onClicked:panes.shell.action("newTab") }
                 Button { title:"Tabs";icon:"tabs";width:67*panes.u;framed:false;onTapped:panes.open("tabs") }
             }
@@ -486,7 +553,7 @@ Item {
             Rule {}
             Entry { label:"Save as PDF"; symbol:"print"; onClicked:panes.open("print") }
             Entry { label:"Find in Page"; symbol:"find"; tail:"Ctrl+F";onClicked:panes.shell.showFind() }
-            Row {
+            MenuRow {
                 Caption {text:"Zoom";width:panes.inner-212*panes.u;height:48*panes.u;verticalAlignment:Text.AlignVCenter;leftPadding:6*panes.u}
                 Button { label:"−";title:"Zoom out";width:46*panes.u;enabled:panes.shell.zoom>30;onTapped:panes.shell.changeZoom(-1) }
                 Button { label:panes.shell.zoom+"%";title:"Reset zoom";width:69*panes.u;framed:false;onTapped:panes.shell.changeZoom(0) }
@@ -503,8 +570,8 @@ Item {
             }
             Rule {}
             Entry { label:"Settings"; symbol:"settings"; onClicked:panes.shell.preferences() }
-            Entry { label:"More Tools"; tail:"›"; onClicked:panes.open("more") }
-            Entry { label:"Help"; symbol:"info"; tail:"›"; onClicked:panes.open("help") }
+            Entry { label:"More Tools"; tail:"›"; submenu:"more"; onClicked:panes.open(submenu) }
+            Entry { label:"Help"; symbol:"info"; tail:"›"; submenu:"help"; onClicked:panes.open(submenu) }
             Rule {}
             Entry { label:"Quit"; symbol:"quit"; onClicked:panes.shell.close() }
         }
@@ -768,7 +835,7 @@ Item {
                 Keys.onReturnPressed:panes.key("Enter")
                 Keys.onEnterPressed:panes.key("Enter")
                 onAccepted: panes.key("Enter")
-                Keys.onEscapePressed:panes.back()
+                Keys.onEscapePressed:panes.dismissPanel()
                 Keys.onTabPressed:panes.key("Tab")
             }
             PenInput {

@@ -40,7 +40,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             latest=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
             if [[ "$latest" == v[0-9]* || "$latest" == pallida-* ]]; then
-              current=$(gh release download "$latest" --pattern versions.json --output - | jq -r '.engine // empty')
+              current=$(gh release view "$latest" --json body --jq .body | sed -nE 's/^<!-- pallida-engine=([0-9.]+) -->.*/\1/p')
               if [[ "$current" == "$version" ]]; then
                 echo "The current engine is already packaged." >> "$GITHUB_STEP_SUMMARY"
                 exit 0
@@ -94,7 +94,4 @@ jobs:
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
             --title "Pallida $app for the reMarkable Paper Pro" \
             --notes-file dist/RELEASE.md \
-            dist/Pallida-AppLoad.zip dist/Pallida-Linux-installer.zip \
-            dist/Pallida-app-source.tar.gz dist/Pallida-runtime-arm64.tar.gz \
-            dist/Pallida-sources.tar dist/versions.json dist/sources.json \
-            dist/VELBUILD dist/RESOURCE-AUDIT.md dist/RELEASE-SHA256SUMS
+            dist/Pallida-AppLoad.zip

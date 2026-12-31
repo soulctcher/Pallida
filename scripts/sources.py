@@ -115,11 +115,16 @@ def download(item):
     )
 
 
-def main():
-    versions = json.loads((BUILD / "runtime/versions.json").read_text())
+def source_files(versions):
     files = [browser_source(versions), *debian_files(versions["packages"])]
     if len(set(f["file"] for f in files)) != len(files):
         raise ValueError("Duplicate source paths")
+    return files
+
+
+def main():
+    versions = json.loads((BUILD / "runtime/versions.json").read_text())
+    files = source_files(versions)
     print(f"Verifying {len(files)} upstream source files", flush=True)
     DIST.mkdir(exist_ok=True)
     pending = DIST / "Pallida-sources.tar.tmp"

@@ -18,6 +18,7 @@ from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from notices import notices
+from sources import source_files
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
@@ -233,11 +234,16 @@ def main():
     )[1]
     notes = release_notes(version)
     metadata = json.loads((RUNTIME / "versions.json").read_text())
+    notes = notes.replace("@ENGINE@", metadata["engine"])
     metadata["pallida"] = version
     (DIST / "versions.json").write_text(
         json.dumps(metadata, indent=2, sort_keys=True) + "\n"
     )
     copies = notices(BUILD, version)
+    # Keep verified upstream source locations available inside the one download.
+    copies["sources.json"] = (
+        json.dumps(source_files(metadata), indent=2, sort_keys=True) + "\n"
+    ).encode()
     archive_source(version)
     archive_app(copies)
     appload_zip()

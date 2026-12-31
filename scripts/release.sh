@@ -24,6 +24,7 @@ cd "$(dirname "$0")/.."
 python3 scripts/audit.py
 python3 scripts/sources.py
 cd dist
+unzip -p Pallida-AppLoad.zip Pallida/licenses/notices/sources.json | cmp sources.json -
 sha256sum -c SHA256SUMS
 assets=(Pallida-AppLoad.zip Pallida-Linux-installer.zip Pallida-sources.tar Pallida-app-source.tar.gz Pallida-runtime-arm64.tar.gz versions.json sources.json VELBUILD RESOURCE-AUDIT.md)
 sha256sum "${assets[@]}" > RELEASE-SHA256SUMS

@@ -128,7 +128,7 @@ Rectangle {
                 Keys.onEnterPressed:prefs.advance()
                 onAccepted:prefs.advance()
                 onTextChanged:prefs.page=0
-                Keys.onEscapePressed:{if(text)clear();else prefs.panes.back()}
+                Keys.onEscapePressed:prefs.panes.dismissPanel()
             }
             PenInput {guard:prefs.shell;anchors.fill:parent;anchors.rightMargin:42*prefs.u
                 onGesture:{prefs.panes.focusField=search;search.forceActiveFocus();prefs.shell.keyboardOpen=true}}

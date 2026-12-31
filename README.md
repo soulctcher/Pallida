@@ -2,7 +2,7 @@
 <h1 align="center">Pallida</h1>
 <p align="center">Read the web on your reMarkable Paper Pro and save pages to My files.</p>
 <p align="center">
-  <a href="https://github.com/soulctcher/Pallida/releases"><strong>Downloads</strong></a> ·
+  <a href="https://github.com/soulctcher/Pallida/releases/latest/download/Pallida-AppLoad.zip"><strong>Download Pallida-AppLoad.zip</strong></a> ·
   <a href="docs/install.md">Install or upgrade</a> ·
   <a href="docs/using-pallida.md">User guide</a> ·
   <a href="docs/install.md#troubleshooting">Troubleshooting</a> ·
@@ -20,11 +20,11 @@ Sign in to a site, read an illustrated book in full screen, then save a page as 
 
 ## Get started
 
-**Original Paper Pro only.** Pallida has run on hardware with firmware **3.29.1.0**. Support for other firmware versions is unconfirmed. [GitHub Releases](https://github.com/soulctcher/Pallida/releases) requires repository access. Pallida is not yet listed in Vellum or reManager. See the [catalog preview](docs/catalog.md).
+Pallida has been confirmed to run on the reMarkable Paper Pro with firmware **3.29.1.0**. Other models and firmware versions are unconfirmed. Downloads require access to this repository.
 
 > **Back up your tablet first.** Enabling [Developer Mode](https://developer.remarkable.com/documentation/developer-mode) performs a factory reset. If it’s already enabled, leave it on.
 
-For a fresh install with XOVI and AppLoad, get **`Pallida-AppLoad.zip`** from [Releases](https://github.com/soulctcher/Pallida/releases) starting with 0.6.2. This one ZIP includes the complete app. If you already have Pallida, follow the [upgrade instructions](docs/install.md#updates-and-backups).
+With XOVI and AppLoad installed, [download **Pallida-AppLoad.zip**](https://github.com/soulctcher/Pallida/releases/latest/download/Pallida-AppLoad.zip). This one ZIP works for both fresh installations and [upgrades](docs/install.md#updates-and-backups).
 
 1. [Extract the ZIP on the tablet](docs/install.md#place-the-appload-folder) to preserve Linux permissions and symbolic links. Place the whole `Pallida/` folder in `~/xovi/exthome/appload/`.
 2. Reload apps in AppLoad and open **Pallida**. A fresh installation opens a local New Tab. Wait for the toolbar to become active.
@@ -33,6 +33,7 @@ For a fresh install with XOVI and AppLoad, get **`Pallida-AppLoad.zip`** from [R
 ## Reading on e-ink
 
 - **Use a finger or the Marker.** Pallida ignores touch while the pen is near the display. Move it away to scroll with a finger.
+- **Use the Type Folio.** Press **Ctrl+M** to open the menu, move with the arrow keys and press **Enter** to choose an item. **Esc** backs out.
 - **Stop a slow page.** The address bar shows an hourglass during loading. Tap the × in place of Reload to stop, then tap Reload to try again.
 - **See more of the page.** In the menu, tap the **Full Screen** icon beside **Zoom** for the full 1620 × 2160 portrait resolution. Hold still on the page for a second and lift to bring the toolbar back.
 - **Find a passage.** Choose **Menu → Find in Page** to highlight matches. Use **Zoom** to resize text or tap the percentage to reset it.
@@ -56,6 +57,4 @@ Pallida by Erik Winblad. Development assistance from Codex and GPT-6.3 Astra.
 
 The name comes from the pale fox, [*Vulpes pallida*](https://www.thewildlifediaries.com/types-of-foxes-and-where-to-see-them-in-the-wild/). This project is independent of reMarkable.
 
-Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser and its emoji font, [Debian libraries and DejaVu fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. Read the offline notices in `Pallida/licenses/notices/` or the installer’s `LICENSES/` folder. Each release includes [source downloads](docs/install.md#source-code-and-notices).
-
-Starting with 0.6.3, Pallida can read the tablet’s system fonts, including Noto and EB Garamond where available. These fonts stay on the tablet. The [installation guide](docs/install.md#fonts) explains which fonts the download includes.
+Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser and its emoji font, [Debian libraries and DejaVu fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. See the [source code and notices](docs/install.md#source-code-and-notices) or open `Pallida/licenses/notices/README.txt` in the ZIP.
