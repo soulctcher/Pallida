@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from xml.etree import ElementTree as ET
 
+import display
 from omni import replace_resources
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,15 @@ LABELS = {
     },
 }
 BRAND_PATHS = tuple("/" + key for key in LABELS)
+# This unreferenced desktop animation has no static fallback inside the video.
+# Its separate splash-logo.svg is rendered from Pallida's own mark below.
+SPLASH = "chrome/browser/content/activity-stream/data/content/assets/splash-screen.webm"
+# The search service caches attachments under UUIDs. Omit the MDN icon with
+# its cache metadata. Never change signed provider records or their hashes.
+MDN_ICON = (
+    "defaults/settings/main/search-config-icons/2cb3ddd3-0b70-4a4b-b487-fb36cb9658ca"
+)
+OMIT = {SPLASH, MDN_ICON, MDN_ICON + ".meta.json"}
 # Names that have no indication of the brand they contain.
 ILLUSTRATIONS = {
     "line.svg",
@@ -40,6 +50,12 @@ ILLUSTRATIONS = {
     "widget-privacy-planet.svg",
 }
 WINDOWS = {
+    "spaces-preview-widgets.png",
+    "desktop-to-mobile-eu-QR.svg",
+    "desktop-to-mobile-non-eu-QR.svg",
+    "mobile-download-qr-existing-user.svg",
+    "more-from-mozilla-qr-code-simple.svg",
+    "person-typing.svg",
     "tab-groups.svg",
     "desktop-to-mobile-banner.svg",
     "windows-guidance-static.svg",
@@ -52,6 +68,8 @@ WINDOWS = {
 
 
 def select(path):
+    if display.selected(path):
+        return "display"
     if path.endswith(BRAND_PATHS):
         return "brand"
     if path.endswith(("/appstrings.properties", "/jsonview.properties")):
@@ -61,6 +79,27 @@ def select(path):
     name = Path(path).name
     if Path(name).suffix not in EXTENSIONS:
         return None
+    if name == "mdn.svg":
+        return "paper"
+    if name == "indicator-private-browsing.svg":
+        return "private"
+    if name == "hero-relay-email-masks.svg":
+        return "mail"
+    if name in ("shield-alert.svg", "breach-alert-shield-warning.svg"):
+        return "shield-warning"
+    if name in ("breach-alert-shield-cross.svg", "widget-privacy-etp-off.svg"):
+        return "shield-off"
+    if name in (
+        "etp-mobile.svg",
+        "etp-advanced-banner.svg",
+        "pic-shield.svg",
+        "widget-privacy-shield.svg",
+        "widget-privacy-shield-check.svg",
+        "shield-check.svg",
+        "breach-alert-shield-check.svg",
+        "ipprotection-unauthenticated.svg",
+    ) or name.startswith("cfr-vpn-bandwith-reset-"):
+        return "shield"
     if "/branding/" in path:
         if "wordmark" in name:
             return "wordmark"
@@ -143,7 +182,6 @@ def select(path):
         return "fox"
     if re.search(r"(?:^|-)(?:fox|firefox|mozilla|kit|fenix)(?:-|\.)", name):
         if name in (
-            "more-from-mozilla-qr-code-simple.svg",
             "firefox-view.svg",
             "firefox-wallpaper-desktop-hills-light-rgb.svg",
         ):
@@ -178,6 +216,8 @@ def graphic(role):
         ET.SubElement(defs, ns + "g", id="mark").extend(mark)
     if role in ("document", "pdf"):
         defs.append(pieces["paper"])
+    if role.startswith("shield"):
+        defs.append(pieces["shield-outline"])
     canvas.append(pieces[role])
     return ET.tostring(canvas)
 
@@ -208,6 +248,7 @@ def labels(role, path, old):
             text,
             flags=re.S,
         )
+        text = text.replace(", an option to report the error to Mozilla and", " and")
         return re.sub(r"\bFirefox\b", "Pallida", text).encode()
     required = set(LABELS.get("/".join(path.split("/")[-2:]), ()))
     lines = text.splitlines(keepends=True)
@@ -234,6 +275,8 @@ def labels(role, path, old):
 
 
 def render(role, path, old):
+    if role == "display":
+        return display.localize(path, old)
     if role in ("brand", "message", "help"):
         return labels(role, path, old)
     suffix = Path(path).suffix
@@ -260,7 +303,7 @@ def main():
     changed = []
     localized = []
     for rel in ("omni.ja", "browser/omni.ja"):
-        names = replace_resources(BROWSER / rel, select, render)
+        names = replace_resources(BROWSER / rel, select, render, omit=OMIT)
         for name in names:
             inventory = changed if Path(name).suffix in EXTENSIONS else localized
             inventory.append(f"{rel}/{name}")

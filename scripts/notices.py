@@ -100,6 +100,7 @@ These upstream documents refer to the browser components. Their text is
 readable offline. Internal links like about:rights and built-in stylesheets
 may be unavailable outside the original browser.
 Pallida is not officially associated with Mozilla or its products.
+Mozilla and Firefox are trademarks of Mozilla.org in the U.S. and other countries.
 
 debian/usr/share/doc/ contains the copyright notice for each package listed in
 versions.json. For references to /usr/share/common-licenses/ see the matching

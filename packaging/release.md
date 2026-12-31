@@ -1,3 +1,9 @@
+## Pallida @TAG@ · Public release candidate
+
+This candidate updates the About screen, replaces embedded logos and removes the animated desktop splash. It also corrects the wording of certificate warnings. Certificate verification remains enabled. Existing bookmarks and saved logins stay in your profile.
+
+See `RESOURCE-AUDIT.md` for the scope and limits of the resource review.
+
 ## Install Pallida
 
 For the **original reMarkable Paper Pro** running 3.29.1.0 with XOVI and AppLoad. **Back up your documents before enabling Developer Mode. It resets the tablet.** If already enabled, leave it on.

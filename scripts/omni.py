@@ -9,7 +9,7 @@ then local entries in load order and another copy of the end record.
 from copy import copy
 from io import BytesIO
 from struct import Struct
-from zipfile import ZipFile
+from zipfile import ZipFile, sizeCentralDir
 
 END = Struct("<4s4H2IH")
 U32 = Struct("<I")
@@ -52,14 +52,30 @@ def open_optimized(raw):
     return archive, start, preloaded
 
 
-def replace_resources(path, select, render):
+def replace_resources(path, select, render, *, omit=()):
     raw = path.read_bytes()
     original, start, preloaded = open_optimized(raw)
+    # Only omit explicitly named, unreferenced resources. Keep the same
+    # remaining entries in the startup set, even if a removed entry was in it.
+    kept = []
+    startup = set(original.namelist()[:preloaded])
+    for item in original.infolist():
+        if item.filename in omit:
+            start -= (
+                sizeCentralDir
+                + len(item.filename.encode("ascii"))
+                + len(item.extra)
+                + len(item.comment)
+            )
+            startup.discard(item.filename)
+        else:
+            kept.append(item)
+    preloaded = len(startup)
     replacements = {}
     out = BytesIO()
     out.seek(start)
     with ZipFile(out, "w", allowZip64=False) as writer:
-        for number, item in enumerate(original.infolist()):
+        for number, item in enumerate(kept):
             if number == preloaded:
                 boundary = out.tell()
             content = original.read(item)
@@ -70,19 +86,19 @@ def replace_resources(path, select, render):
                 )
             writer.writestr(copy(item), content)
         data_end = out.tell()
-        if preloaded == len(original.infolist()):
+        if preloaded == len(kept):
             boundary = data_end
     index = out.getvalue()[data_end : -END.size]
     if len(index) + END.size + 4 != start:
         raise ValueError("Unexpected change to the omni.ja index size")
-    trailer = raw[-END.size :]
+    trailer = END.pack(b"PK\x05\x06", 0, 0, len(kept), len(kept), len(index), 4, 0)
     result = (
         U32.pack(boundary) + index + trailer + out.getvalue()[start:data_end] + trailer
     )
     rebuilt, _, read_ahead = open_optimized(result)
-    if preloaded != read_ahead or original.namelist() != rebuilt.namelist():
+    if preloaded != read_ahead or [i.filename for i in kept] != rebuilt.namelist():
         raise ValueError("Startup read-ahead or file order changed")
-    for name in original.namelist():
+    for name in rebuilt.namelist():
         expected = replacements[name] if name in replacements else original.read(name)
         if rebuilt.read(name) != expected:
             raise ValueError(f"Unexpected resource change in {name}")

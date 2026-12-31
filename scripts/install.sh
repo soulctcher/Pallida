@@ -44,19 +44,19 @@ for tool in systemd-run systemctl sha256sum tar; do
     command -v "$tool" >/dev/null || stop "Missing tablet command $tool."
 done
 if systemctl is-active --quiet pallida-browser.service paperfox-browser.service; then
-    stop "Close Pallida or PaperFox, wait a few seconds, and retry."
+    stop "Close Pallida or any earlier version, wait a few seconds, and retry."
 fi
 id=net.soulctcher.pallida
 if [ -e "${app%/*}/PaperFox" ]; then
     if [ -e "$app" ] || [ -e "$base" ]; then
-        stop "Both PaperFox and Pallida exist. Keep both profiles intact and resolve the conflict before installing."
+        stop "Two browser installations found. Keep both profiles intact and resolve the conflict before installing."
     fi
     app=${app%/*}/PaperFox
     base=${base%/*}/PaperFox
     id=net.soulctcher.paperfox
     test -d "$base/profile" && test -d "$base/runtime" && test ! -e "$base/PaperFox" ||
-        stop "Incomplete PaperFox installation. Check the original profile and backup first."
-    echo "Found PaperFox. Installation will copy its profile and keep the original for rollback."
+        stop "Incomplete earlier installation. Check the original profile and backup first."
+    echo "Found an earlier installation. The installer will copy its profile and keep the original for rollback."
 fi
 test ! -L "$base" && test ! -L "$base/profile" || stop "Refusing a linked data directory."
 test ! -e /home/root/.vellum/share/pallida/manifest.json ||

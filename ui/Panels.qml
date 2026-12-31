@@ -544,9 +544,10 @@ Item {
                     Caption { width:panes.inner-108*panes.u; text:panes.details.arch }
                 }
             }
-            Caption { text:"With thanks to Mozilla and its contributors for the open source Firefox browser."; font.weight:Font.Medium }
+            Caption { text:"With thanks to Mozilla and its contributors for the open source browser technology behind Pallida."; font.weight:Font.Medium }
             Caption { text:"Pallida is not officially associated with Mozilla or its products."; font.weight:Font.Medium }
-            Caption { text:"Pallida by Erik Winblad"; font.weight:Font.Medium }
+            Caption { text:"Mozilla and Firefox are trademarks of Mozilla.org in the U.S. and other countries."; font.weight:Font.Medium }
+            Caption { text:"Pallida by Erik Winblad."; font.weight:Font.Medium }
             Caption { text:"Development assistance from Codex and GPT-6.3 Astra." }
             Rule {}
             Entry { label:"Pallida on GitHub"; tail:"↗"; onClicked: panes.shell.action("go",panes.project) }

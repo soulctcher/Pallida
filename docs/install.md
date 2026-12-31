@@ -52,7 +52,7 @@ Reload AppLoad and open **Pallida**. The first launch creates the private profil
 
 Use Linux with Bash, OpenSSH, gzip and coreutils. Extract `Pallida-install.zip` into a new directory on your computer. Keep the enclosed tarball compressed.
 
-Quit Pallida or PaperFox, leave the tablet awake and open a terminal in the directory containing `install.sh`. Replace `TABLET_ALIAS` in each command with the same target you used above.
+Quit Pallida or any earlier version, leave the tablet awake and open a terminal in the directory containing `install.sh`. Replace `TABLET_ALIAS` in each command with the same target you used above.
 
 1. Verify the files. Stop if any check fails.
 
@@ -100,5 +100,7 @@ For rollback, use the exact backup directory printed by the installer. First mov
 ## Source code and notices
 
 In [Releases](https://github.com/soulctcher/Pallida/releases), select the version shown in **Help → About Pallida**. The source code archive contains Pallida’s MPL 2.0 source, configuration and build scripts. Download `Pallida-sources.tar` from that same release for the browser source and Debian source packages, including packaging changes. `sources.json` identifies the source files and hashes. `versions.json` records the matching binary inputs.
+
+From 0.6.1, `RESOURCE-AUDIT.md` describes which packaged browser resources were checked and which upstream names remain for compatibility, attribution or references to other products.
 
 The AppLoad folder includes `licenses/notices/README.txt`. The same notices are available offline in the installer ZIP under `LICENSES/`. Each component retains its own license.

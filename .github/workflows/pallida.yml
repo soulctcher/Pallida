@@ -96,4 +96,4 @@ jobs:
             --notes-file dist/RELEASE.md \
             dist/Pallida-AppLoad-arm64.tar.gz dist/Pallida-install.zip \
             dist/Pallida-sources.tar dist/versions.json dist/sources.json \
-            dist/VELBUILD dist/RELEASE-SHA256SUMS
+            dist/VELBUILD dist/RESOURCE-AUDIT.md dist/RELEASE-SHA256SUMS

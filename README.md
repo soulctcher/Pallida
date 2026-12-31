@@ -42,8 +42,14 @@ Pallida is silent and reduces animation. Page updates can lag on e-ink. JavaScri
 
 ## Project
 
-Pallida is built on open source browser technology from Mozilla and its contributors. Pallida is not officially associated with Mozilla or its products.
+With thanks to Mozilla and its contributors for the open source browser technology behind Pallida.
 
-Pallida is by Erik Winblad, with development assistance from Codex and GPT-6.3 Astra. The name comes from the pale fox, [*Vulpes pallida*](https://www.thewildlifediaries.com/types-of-foxes-and-where-to-see-them-in-the-wild/). This project is independent of reMarkable.
+Pallida is not officially associated with Mozilla or its products.
+
+Mozilla and Firefox are trademarks of Mozilla.org in the U.S. and other countries.
+
+Pallida by Erik Winblad. Development assistance from Codex and GPT-6.3 Astra.
+
+The name comes from the pale fox, [*Vulpes pallida*](https://www.thewildlifediaries.com/types-of-foxes-and-where-to-see-them-in-the-wild/). This project is independent of reMarkable.
 
 Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser runtime, [Debian libraries and fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. Read the offline notices in `Pallida/licenses/notices/` or the installer’s `LICENSES/` folder. Each release includes [source downloads](docs/install.md#source-code-and-notices).

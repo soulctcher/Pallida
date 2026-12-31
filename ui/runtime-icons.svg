@@ -41,9 +41,18 @@
     <path fill="#fffefa" d="M6 18H90V78H6Z"/>
     <path fill="#f1dfc3" d="M6 18L48 52L90 18Z"/>
   </g>
+  <path id="shield-outline" fill="#f1dfc3" stroke="#2a231e" stroke-width="6" d="M48 5L84 18Q85 72 48 90Q11 72 12 18Z"/>
   <g id="shield">
-    <path fill="#f1dfc3" stroke="#2a231e" stroke-width="6" d="M48 5L84 18Q85 72 48 90Q11 72 12 18Z"/>
+    <use xlink:href="#shield-outline"/>
     <path fill="none" stroke="#2a231e" stroke-width="7" d="M30 44L43 57L67 32"/>
+  </g>
+  <g id="shield-warning">
+    <use xlink:href="#shield-outline"/>
+    <path stroke="#2a231e" stroke-width="8" d="M48 24V51M48 57V65"/>
+  </g>
+  <g id="shield-off">
+    <use xlink:href="#shield-outline"/>
+    <path stroke="#2a231e" stroke-width="7" d="M32 27L64 59M32 59L64 27"/>
   </g>
   <g id="lens" stroke="#2a231e" stroke-width="8">
     <circle cx="39" cy="39" r="29" fill="#f1dfc3"/>
