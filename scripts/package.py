@@ -67,7 +67,16 @@ def add_notices(tar, prefix, copies):
 
 def archive_app(copies):
     app = BUILD / "arm64/Pallida"
-    for name in ("profile", "tmp", "var/tmp", "run", "dev", "sys", "proc"):
+    for name in (
+        "profile",
+        "tmp",
+        "var/tmp",
+        "run",
+        "dev",
+        "sys",
+        "proc",
+        "usr/share/firmware-fonts",
+    ):
         directory = RUNTIME / name
         if directory.is_symlink() or not directory.is_dir() or any(directory.iterdir()):
             raise ValueError(f"Expected empty mount point runtime/{name}")

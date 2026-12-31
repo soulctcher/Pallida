@@ -101,6 +101,22 @@ def check_appload_zip():
         names = set(archive.namelist())
         if len(names) != len(archive.infolist()):
             raise ValueError("Duplicate AppLoad ZIP path")
+        # A firmware directory mounted during testing must never be bundled.
+        fonts = {
+            n
+            for n in names
+            if n.lower().endswith((".ttf", ".ttc", ".otf", ".otc", ".woff", ".woff2"))
+        }
+        expected = {
+            f"Pallida/runtime/usr/share/fonts/truetype/dejavu/DejaVu{family}{style}.ttf"
+            for family in ("Sans", "Serif")
+            for style in ("", "-Bold")
+        }
+        expected.add("Pallida/runtime/pallida/fonts/TwemojiMozilla.ttf")
+        if fonts != expected:
+            raise ValueError(
+                f"Review changed fonts and their licenses: {sorted(fonts ^ expected)}"
+            )
         for item in tar:
             name = item.name + ("/" if item.isdir() else "")
             if (

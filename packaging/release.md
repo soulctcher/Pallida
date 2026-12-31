@@ -1,6 +1,6 @@
 ## [Download Pallida-AppLoad.zip](https://github.com/soulctcher/Pallida/releases/download/@TAG@/Pallida-AppLoad.zip)
 
-**For a fresh installation, this is the only download you need.** The ZIP contains one `Pallida/` folder with the browser, interface, fonts, libraries and licenses.
+**For a fresh installation, this is the only download you need.** The ZIP contains one `Pallida/` folder with the browser, interface, libraries, fallback fonts and licenses. Pallida reads additional fonts from the tablet when available.
 
 Use the **original reMarkable Paper Pro** with XOVI and AppLoad. Tested on firmware 3.29.1.0. Back up your documents before enabling Developer Mode. Enabling it resets the tablet.
 

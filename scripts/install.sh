@@ -121,6 +121,7 @@ test ! -L "$app" && test ! -L "$base" && test ! -L "$base/profile"
 test ! -e /home/root/.vellum/share/pallida/manifest.json
 if [ -e "$app" ]; then grep -q '"net.soulctcher.pallida"' "$app/manifest.json"; fi
 identity=$(systemd-run --wait --collect --pipe -p "RootDirectory=$stage/Pallida/runtime" -p User=nobody \
+   -p BindReadOnlyPaths=-/usr/share/fonts:/usr/share/firmware-fonts:norbind \
    -p NoNewPrivileges=yes -p PrivateDevices=yes -p PrivateTmp=yes -p ProtectSystem=strict \
    -p MountAPIVFS=yes -p MemoryMax=900M -p BindReadOnlyPaths=/etc/resolv.conf:/etc/resolv.conf \
    /pallida/pallida -app /pallida/browser/application.ini --version)

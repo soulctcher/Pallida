@@ -107,6 +107,13 @@ versions.json. For references to /usr/share/common-licenses/ see the matching
 file under debian/usr/share/common-licenses/. That directory is a reference
 collection. Each component's notice identifies the licenses that apply to it.
 
+Bundled fonts
+
+See debian/usr/share/doc/fonts-dejavu-core/copyright for DejaVu Sans and Serif
+and browser/browser-license.html for Twemoji. The PDF viewer's internal font
+resources have separate notices under browser/toolkit/chrome/pdfjs/content/web/standard_fonts/.
+Pallida reads additional system fonts from the tablet. Those files stay on the device.
+
 Get the source for Pallida {version} and its runtime from
 https://github.com/soulctcher/Pallida/releases/tag/v{version}
 

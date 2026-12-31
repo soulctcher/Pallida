@@ -56,4 +56,6 @@ Pallida by Erik Winblad. Development assistance from Codex and GPT-6.3 Astra.
 
 The name comes from the pale fox, [*Vulpes pallida*](https://www.thewildlifediaries.com/types-of-foxes-and-where-to-see-them-in-the-wild/). This project is independent of reMarkable.
 
-Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser runtime, [Debian libraries and fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. Read the offline notices in `Pallida/licenses/notices/` or the installer’s `LICENSES/` folder. Each release includes [source downloads](docs/install.md#source-code-and-notices).
+Pallida’s original source code is licensed under the [Mozilla Public License 2.0](LICENSE). The browser and its emoji font, [Debian libraries and DejaVu fonts](https://deb.debian.org/), [Go](licenses/go/LICENSE) and [Gorilla WebSocket](THIRD_PARTY_LICENSE) retain their respective licenses. Read the offline notices in `Pallida/licenses/notices/` or the installer’s `LICENSES/` folder. Each release includes [source downloads](docs/install.md#source-code-and-notices).
+
+Starting with 0.6.3, Pallida can read the tablet’s system fonts, including Noto and EB Garamond where available. These fonts stay on the tablet. The [installation guide](docs/install.md#fonts) explains which fonts the download includes.

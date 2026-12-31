@@ -31,7 +31,8 @@ DEBIAN = [
         "5E04A1E3223A19A20706E20F9904613D4CCE68C6",
     ),
 ]
-# Only ELF libraries and fonts needed in headless mode. No package manager,
+# Keep DejaVu for glyphs absent from the tablet and for older firmware.
+# Only ELF libraries and fallback fonts. No package manager,
 # init system, X server, audio server, shell or firmware libraries in the root.
 PACKAGES = """
 libc6 libgcc-s1 libstdc++6 zlib1g libx11-6 libx11-xcb1 libxcomposite1 libxdamage1
@@ -43,7 +44,7 @@ libexpat1 libatk-bridge2.0-0t64 libepoxy0 libfribidi0 libharfbuzz0b libpangoft2-
 libxinerama1 libxkbcommon0 libwayland-client0 libwayland-cursor0 libwayland-egl1
 libffi8 libgraphite2-3 libthai0 libdatrie1 libpixman-1-0 libxcb-render0 libjpeg62-turbo
 libmount1 libselinux1 libpcre2-8-0 libblkid1 libsystemd0 libatspi2.0-0t64 libxtst6
-libcap2 libcloudproviders0 fonts-dejavu-core fonts-liberation
+libcap2 libcloudproviders0 fonts-dejavu-core
 """.split()
 
 # Only take documents from these packages. GCC libraries share their copyright
@@ -226,6 +227,7 @@ def build(version):
         shutil.rmtree(root)
     for directory in [
         "usr/lib",
+        "usr/share/firmware-fonts",
         "etc/fonts",
         "tmp",
         "dev",
@@ -260,10 +262,12 @@ def build(version):
     (root / "etc/hosts").write_text("127.0.0.1 localhost\n::1 localhost\n")
     (root / "etc/resolv.conf").touch()
     (root / "etc/fonts/fonts.conf").write_text("""<fontconfig>
-<dir>/usr/share/fonts</dir><cachedir>/profile/.cache/fontconfig</cachedir>
-<alias><family>sans-serif</family><prefer><family>Liberation Sans</family></prefer></alias>
-<alias><family>serif</family><prefer><family>Liberation Serif</family></prefer></alias>
-<alias><family>monospace</family><prefer><family>DejaVu Sans Mono</family></prefer></alias>
+<dir>/usr/share/firmware-fonts</dir>
+<dir>/usr/share/fonts</dir>
+<cachedir>/profile/.cache/fontconfig</cachedir>
+<alias><family>sans-serif</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
+<alias><family>serif</family><prefer><family>EB Garamond</family><family>DejaVu Serif</family></prefer></alias>
+<alias><family>monospace</family><prefer><family>Noto Sans Mono</family></prefer></alias>
 </fontconfig>""")
     subprocess.run([BUILD.parent / "scripts/configure.sh", "runtime"], check=True)
     (root / "versions.json").write_text(

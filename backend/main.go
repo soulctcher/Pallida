@@ -118,6 +118,9 @@ func engineCommand(home string) (*exec.Cmd, error) {
 		"-p", "RootDirectory=" + root,
 		"-p", "BindReadOnlyPaths=" + exe + ":/engine",
 		"-p", "BindReadOnlyPaths=/etc/resolv.conf:/etc/resolv.conf",
+		// Keep the firmware's optional system fonts separate from our fallback
+		// families. Skip missing directories and exclude nested mounts.
+		"-p", "BindReadOnlyPaths=-/usr/share/fonts:/usr/share/firmware-fonts:norbind",
 		"-p", "BindPaths=" + base + "/profile:/profile",
 		"-p", "User=nobody", "-p", "NoNewPrivileges=yes", "-p", "PrivateDevices=yes",
 		"-p", "PrivateTmp=yes", "-p", "ProtectSystem=strict", "-p", "ReadWritePaths=/profile",

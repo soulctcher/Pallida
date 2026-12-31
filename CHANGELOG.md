@@ -1,5 +1,10 @@
 # Pallida changes
 
+## 0.6.3
+
+- Use the tablet’s system fonts to display more languages, including Chinese, Japanese, Korean, Hindi and Thai. Coverage depends on the firmware.
+- Removed the 12 standalone Liberation fonts from the ZIP. DejaVu remains available for extra characters and for devices without system fonts. The browser retains its emoji font and PDF resources.
+
 ## 0.6.2
 
 - Added `Pallida-AppLoad.zip` with one complete folder for fresh installs. The separate Linux installer is now called `Pallida-Linux-installer.zip`.

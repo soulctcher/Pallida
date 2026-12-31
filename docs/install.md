@@ -119,6 +119,12 @@ With Pallida closed and the browser service inactive, move the Pallida AppLoad d
 
 For rollback, use the exact backup directory printed by the installer. First move the current app, profile and settings to a new private recovery directory. Restore the saved `Pallida/` folder to AppLoad and the matching profile and settings to the private directory. For backups made from versions before 0.6.0, also restore the separate `runtime/` directory beside `profile/`. Preserve ownership and permissions. Keep the newer profile separately. Never force an older browser to open a newer profile. Reload AppLoad and check the version in About.
 
+## Fonts
+
+Starting with 0.6.3, Pallida reads the tablet’s system fonts in `/usr/share/fonts` through a read-only mount. It can use Noto Sans, Noto Sans Mono, EB Garamond and language-specific fonts when the firmware provides them. There’s nothing extra to install. You may see different line breaks after upgrading.
+
+The download includes DejaVu Sans and Serif for additional characters and the browser’s emoji font. If the firmware font directory is missing, Pallida still starts with the bundled fonts. Some characters can appear as boxes when neither the available fonts nor the website provides them.
+
 ## Source code and notices
 
 For versions from 0.6.2, the candidate Vellum recipe uses two files. `Pallida-app-source.tar.gz` contains the application sources, the Go dependency and the launcher artwork. `Pallida-runtime-arm64.tar.gz` contains the prepared browser engine, libraries, fonts and offline notices. Both are tied to the release by SHA-512 in `VELBUILD`. Neither is a complete installation. See the [changelog](https://github.com/soulctcher/Pallida/blob/main/CHANGELOG.md) for changes between versions.
@@ -127,4 +133,6 @@ In [Releases](https://github.com/soulctcher/Pallida/releases), select the versio
 
 From 0.6.1, `RESOURCE-AUDIT.md` describes which packaged browser resources were checked and which upstream names remain for compatibility, attribution or references to other products.
 
-The AppLoad folder includes `licenses/notices/README.txt`. The same notices are available offline in the installer ZIP under `LICENSES/`. Each component retains its own license.
+The AppLoad folder includes `licenses/notices/README.txt`. The same notices are available offline in the installer ZIP under `LICENSES/`. Each component retains its own license. Firmware fonts stay on the device and are excluded from both the downloads and the source archives.
+
+Version 0.6.3 removes the Debian Liberation font package and its source files. The built-in PDF viewer has its own font resources, including a separate `LICENSE_LIBERATION` notice. Those resources and notices remain together.
