@@ -94,7 +94,7 @@ jobs:
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
             --title "Pallida $app for the reMarkable Paper Pro" \
             --notes-file dist/RELEASE.md \
-            dist/Pallida-AppLoad-arm64.tar.gz dist/Pallida-install.zip \
+            dist/Pallida-AppLoad.zip dist/Pallida-Linux-installer.zip \
             dist/Pallida-app-source.tar.gz dist/Pallida-runtime-arm64.tar.gz \
             dist/Pallida-sources.tar dist/versions.json dist/sources.json \
             dist/VELBUILD dist/RESOURCE-AUDIT.md dist/RELEASE-SHA256SUMS

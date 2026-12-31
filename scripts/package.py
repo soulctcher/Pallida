@@ -10,11 +10,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from notices import notices
 
@@ -23,6 +24,7 @@ BUILD = ROOT / "build"
 RUNTIME = BUILD / "runtime"
 DIST = ROOT / "dist"
 PAYLOAD = DIST / "Pallida-AppLoad-arm64.tar.gz"
+APP_ZIP = DIST / "Pallida-AppLoad.zip"
 SOURCE = DIST / "Pallida-app-source.tar.gz"
 ENGINE = DIST / "Pallida-runtime-arm64.tar.gz"
 
@@ -96,6 +98,32 @@ def archive_app(copies):
             tar.add(path, f"Pallida/{name}", filter=normalize)
         add_notices(tar, "Pallida/licenses", copies)
         tar.add(RUNTIME, "Pallida/runtime", filter=normalize)
+
+
+def appload_zip():
+    """Convert the checked installer payload to a single, unpacked AppLoad tree."""
+    pending = APP_ZIP.with_suffix(".zip.tmp")
+    with tarfile.open(PAYLOAD, "r:gz") as tar, ZipFile(pending, "w") as archive:
+        for item in tar:
+            # Store the Unix file type and mode for Info-ZIP and the tablet's
+            # BusyBox unzip. Empty runtime mount points must survive extraction.
+            info = ZipInfo(item.name + ("/" if item.isdir() else ""))
+            info.create_system = 3
+            if item.isdir():
+                info.external_attr = ((stat.S_IFDIR | item.mode) << 16) | 0x10
+                archive.writestr(info, b"")
+            elif item.issym():
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                archive.writestr(info, item.linkname.encode())
+            elif item.isfile():
+                info.external_attr = (stat.S_IFREG | item.mode) << 16
+                info.compress_type = ZIP_DEFLATED
+                info.file_size = item.size
+                with tar.extractfile(item) as src, archive.open(info, "w") as dest:
+                    shutil.copyfileobj(src, dest, length=1024 * 1024)
+            else:
+                raise ValueError(f"Unsupported AppLoad ZIP entry: {item.name}")
+    pending.replace(APP_ZIP)
 
 
 def archive_runtime(copies):
@@ -203,27 +231,28 @@ def main():
     copies = notices(BUILD, version)
     archive_source(version)
     archive_app(copies)
+    appload_zip()
     archive_runtime(copies)
     shutil.copy2(ROOT / "scripts/install.sh", DIST)
     inputs = [PAYLOAD, DIST / "install.sh", DIST / "versions.json"]
     (DIST / "SHA256SUMS").write_text(
         "".join(f"{digest(f)}  {f.name}\n" for f in inputs)
     )
-    pending = DIST / "Pallida-install.zip.tmp"
+    pending = DIST / "Pallida-Linux-installer.zip.tmp"
     with ZipFile(pending, "w") as archive:
         for path, data in sorted(copies.items()):
             archive.writestr(f"LICENSES/{path}", data, compress_type=ZIP_DEFLATED)
         for path in [*inputs, DIST / "SHA256SUMS"]:
             archive.write(path, path.name)
         archive.write(ROOT / "docs/install.md", "INSTALL.md")
-    pending.replace(DIST / "Pallida-install.zip")
+    pending.replace(DIST / "Pallida-Linux-installer.zip")
     template = (ROOT / "packaging/VELBUILD.in").read_text()
     (DIST / "VELBUILD").write_text(
         template.replace("@VERSION@", version)
         .replace("@SOURCE_SHA512@", digest(SOURCE, "sha512"))
         .replace("@RUNTIME_SHA512@", digest(ENGINE, "sha512"))
     )
-    (DIST / "RELEASE.md").write_text(notes)
+    (DIST / "RELEASE.md").write_text(notes.replace("@APP_SHA256@", digest(APP_ZIP)))
     print(
         f"Packaged Pallida {version} with {len(copies)-1} notices and a pinned Vellum recipe"
     )

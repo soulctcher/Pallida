@@ -2,6 +2,7 @@
 <h1 align="center">Pallida</h1>
 <p align="center">Read the web on your reMarkable Paper Pro and save pages to My files.</p>
 <p align="center">
+  <a href="https://github.com/soulctcher/Pallida/releases"><strong>Downloads</strong></a> ·
   <a href="docs/install.md">Install or upgrade</a> ·
   <a href="docs/using-pallida.md">User guide</a> ·
   <a href="docs/install.md#troubleshooting">Troubleshooting</a> ·
@@ -23,8 +24,10 @@ Sign in to a site, read an illustrated book in full screen, then save a page as 
 
 > **Back up your tablet first.** Enabling [Developer Mode](https://developer.remarkable.com/documentation/developer-mode) performs a factory reset. If it’s already enabled, leave it on.
 
-1. Set up SSH, XOVI and AppLoad. For a new installation, place the complete `Pallida/` folder from `Pallida-AppLoad-arm64.tar.gz` in AppLoad. For upgrades or assisted setup, use `Pallida-install.zip`. Follow the [installation guide](docs/install.md).
-2. Open **Pallida** in AppLoad. A fresh installation opens a local New Tab. Wait for the toolbar to become active.
+For a fresh install with XOVI and AppLoad, get **`Pallida-AppLoad.zip`** from [Releases](https://github.com/soulctcher/Pallida/releases) starting with 0.6.2. This one ZIP includes the complete app. If you already have Pallida, follow the [upgrade instructions](docs/install.md#updates-and-backups).
+
+1. [Extract the ZIP on the tablet](docs/install.md#place-the-appload-folder) to preserve Linux permissions and symbolic links. Place the whole `Pallida/` folder in `~/xovi/exthome/appload/`.
+2. Reload apps in AppLoad and open **Pallida**. A fresh installation opens a local New Tab. Wait for the toolbar to become active.
 3. Tap the address bar to enter an HTTPS address or search with Google. Choose a different provider in **Settings → Search**. To start there next time, choose **Menu → Settings → Home → Use Current Page → Save**.
 
 ## Reading on e-ink

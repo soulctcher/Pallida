@@ -12,47 +12,59 @@
 
 ## Choose a download
 
-Open [Releases](https://github.com/soulctcher/Pallida/releases) with an account that has repository access. Get **one** of the following files and `RELEASE-SHA256SUMS` from the same version. The automatic GitHub source archives and the two Vellum build inputs are for development. Pallida is not yet in the reManager catalog.
+For a fresh installation, download **Pallida-AppLoad.zip** from [Releases](https://github.com/soulctcher/Pallida/releases) starting with 0.6.2. This is the only file you need. Compare its SHA-256 checksum with the value in the release notes. Stop if the values differ.
 
-| Download | When to use it |
-| --- | --- |
-| `Pallida-AppLoad-arm64.tar.gz` | Fresh manual install. Contains the complete `Pallida/` folder, including the browser. |
-| `Pallida-install.zip` | Recommended for upgrades. Includes the same archive and a Linux installer with device checks and backups. |
-
-Compare the SHA-256 digest of your download with its line in `RELEASE-SHA256SUMS`. Stop if they differ. On Linux you can run `sha256sum -c --ignore-missing RELEASE-SHA256SUMS` in a new directory containing just the two downloads. A checksum detects file damage. Always use a trusted source.
+For a manual **upgrade** or assisted installation from Linux, choose [Pallida-Linux-installer.zip](#install-from-your-computer) instead. It includes the same app plus device checks and upgrade backups. The source downloads and Vellum build inputs are for developers.
 
 ## Place the AppLoad folder
 
-For a **fresh install only**, extract the tarball on the tablet or use a tool that preserves Linux executable bits and symbolic links. Keep the entire folder together. Its manifest must end up at `/home/root/xovi/exthome/appload/Pallida/manifest.json`. Never merge a new folder into an existing installation.
+The ZIP contains one `Pallida/` folder. Its final location on the tablet is **`~/xovi/exthome/appload/Pallida/`**. When signed in as root, `~` means `/home/root`. The manifest must be at `/home/root/xovi/exthome/appload/Pallida/manifest.json`.
 
-From a computer with OpenSSH, the command below streams the archive into a staging folder outside AppLoad. It checks the paths before moving the app into place.
+**Fresh installs only.** If an earlier version is present, use [Updates and backups](#updates-and-backups). Never merge application folders.
+
+1. Extract **Pallida-AppLoad.zip** on the tablet so Linux permissions and symbolic links stay intact.
+2. Move the whole `Pallida` folder into `/home/root/xovi/exthome/appload/`. Avoid an extra enclosing folder.
+3. Reload apps in AppLoad and open **Pallida**. Once it works, you can delete the ZIP.
+
+If you extract on a computer, both the extractor and the transfer tool must preserve executable permissions and symbolic links. When in doubt, transfer the intact ZIP and use the tablet's built-in unzip tool.
+
+<details>
+<summary>How to extract and place the folder on the tablet using SSH</summary>
+
+Use SFTP to copy the intact ZIP to `/home/root/`. In an SSH session on the tablet, paste this block. It checks the device and destination, unpacks into a temporary folder and moves the complete app into AppLoad.
 
 ```sh
-ssh -T TABLET_ALIAS 'set -eu
-test "$(uname -m)" = aarch64
-grep -qi Ferrari /sys/firmware/devicetree/base/model
-apps=/home/root/xovi/exthome/appload
-test -d "$apps"
-test ! -e "$apps/Pallida" && test ! -L "$apps/Pallida" || exit 1
-test ! -e "$apps/PaperFox"
-test ! -e /home/root/.vellum/share/pallida/manifest.json
-stage=$(mktemp -d /home/root/pallida-incoming.XXXXXX)
-umask 022
-tar -xzf - -C "$stage"
-test -s "$stage/Pallida/manifest.json"
-test -x "$stage/Pallida/backend/entry"
-test -x "$stage/Pallida/runtime/pallida/pallida-bin"
-mv "$stage/Pallida" "$apps/Pallida"
-rmdir "$stage"' < Pallida-AppLoad-arm64.tar.gz
+(
+    set -eu
+    apps="$HOME/xovi/exthome/appload"
+    test -d "$apps"
+    test "$(uname -m)" = aarch64
+    grep -qi Ferrari /sys/firmware/devicetree/base/model
+    test ! -e "$apps/Pallida" && test ! -L "$apps/Pallida" || exit 1
+    test ! -e "$apps/PaperFox"
+    test ! -e "$HOME/.vellum/share/pallida/manifest.json"
+    stage=$(mktemp -d "$HOME/pallida-incoming.XXXXXX")
+    umask 022
+    unzip -q "$HOME/Pallida-AppLoad.zip" -d "$stage"
+    test -s "$stage/Pallida/manifest.json"
+    test -x "$stage/Pallida/backend/entry"
+    test -x "$stage/Pallida/runtime/pallida/pallida-bin"
+    test -L "$stage/Pallida/runtime/lib"
+    mv "$stage/Pallida" "$apps/Pallida"
+    rmdir "$stage"
+    echo "Pallida installed. Reload apps in AppLoad."
+)
 ```
 
-Reload AppLoad and open **Pallida**. The first launch creates the private profile outside the app folder. An interrupted extraction leaves a staging folder outside AppLoad.
+</details>
+
+Pallida creates its private data directory automatically on first launch.
 
 ## Install from your computer
 
-Use Linux with Bash, OpenSSH, gzip and coreutils. Extract `Pallida-install.zip` into a new directory on your computer. Keep the enclosed tarball compressed.
+Use Linux with Bash, OpenSSH, gzip and coreutils. Extract `Pallida-Linux-installer.zip` into a new directory on your computer. Keep the enclosed tarball compressed.
 
-Quit Pallida or any earlier version, leave the tablet awake and open a terminal in the directory containing `install.sh`. Replace `TABLET_ALIAS` in each command with the same target you used above.
+Quit Pallida or any earlier version, leave the tablet awake and open a terminal in the directory containing `install.sh`. Replace `TABLET_ALIAS` in each command with your SSH target.
 
 1. Verify the files. Stop if any check fails.
 
@@ -98,7 +110,7 @@ If you see **Manual app kept**, remove the package normally, move the manual fol
 
 - **Host key or connection error.** Check the SSH target and verify the key directly with the tablet. Keep host key checking enabled.
 - **Installation check failed.** Follow the message and repeat `--check`. The installer checks the architecture, model, user, AppLoad directory, tools, service, package ownership and available space. It also starts the staged browser with `--version` during installation to check the firmware’s systemd isolation features before switching files.
-- **The app is missing.** Verify that XOVI is running after a reboot and reload AppLoad. After a firmware change, check that XOVI and AppLoad support the new version.
+- **The app is missing.** Check for `~/xovi/exthome/appload/Pallida/manifest.json`. If the app appears but fails to start after a desktop extraction, move the incomplete folder out of AppLoad and extract the original ZIP on the tablet. Verify that XOVI is running after a reboot and reload AppLoad. After a firmware change, check that XOVI and AppLoad support the new version.
 - **A page hangs.** Tap **Stop** in the Reload position or press **Esc**, then try Reload. If the page still hangs, close Pallida and wait a few seconds. After changing networks, reopening refreshes DNS. If necessary, check `systemctl status pallida-browser.service` over SSH. To stop just the browser use `systemctl stop pallida-browser.service`, then close its window with **×**.
 
 ## Disable or roll back

@@ -7,6 +7,7 @@ from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import re
+import stat
 import tarfile
 from zipfile import ZipFile
 
@@ -93,9 +94,50 @@ def check_copy(name, data):
         raise ValueError(f"Review product wording in {name}")
 
 
+def check_appload_zip():
+    """Verify every file, empty directory and link against the installer tree."""
+    path = DIST / "Pallida-AppLoad.zip"
+    with ZipFile(path) as archive, tarfile.open(PAYLOAD, "r:gz") as tar:
+        names = set(archive.namelist())
+        if len(names) != len(archive.infolist()):
+            raise ValueError("Duplicate AppLoad ZIP path")
+        for item in tar:
+            name = item.name + ("/" if item.isdir() else "")
+            if (
+                name not in names
+                or not name.startswith("Pallida/")
+                or ".." in Path(name).parts
+            ):
+                raise ValueError(f"Missing or unsafe AppLoad ZIP entry: {name}")
+            names.remove(name)
+            info = archive.getinfo(name)
+            mode = info.external_attr >> 16
+            if info.create_system != 3 or stat.S_IMODE(mode) != item.mode:
+                raise ValueError(f"Wrong Unix permissions in AppLoad ZIP: {name}")
+            if item.issym():
+                same = (
+                    stat.S_ISLNK(mode) and archive.read(name) == item.linkname.encode()
+                )
+            elif item.isdir():
+                same = stat.S_ISDIR(mode) and info.file_size == 0
+            elif item.isfile() and stat.S_ISREG(mode):
+                with archive.open(info) as zipped, tar.extractfile(item) as original:
+                    same = (
+                        file_digest(zipped, "sha256").digest()
+                        == file_digest(original, "sha256").digest()
+                    )
+            else:
+                same = False
+            if not same:
+                raise ValueError(f"Changed content or type in AppLoad ZIP: {name}")
+        if names:
+            raise ValueError(f"Unexpected AppLoad ZIP entries: {sorted(names)}")
+    return file_hash(path)
+
+
 def packaged():
     payload_hash = file_hash(PAYLOAD)
-    with ZipFile(DIST / "Pallida-install.zip") as z:
+    with ZipFile(DIST / "Pallida-Linux-installer.zip") as z:
         with z.open(PAYLOAD.name) as f:
             if file_digest(f, "sha256").hexdigest() != payload_hash:
                 raise ValueError("AppLoad and installer payloads differ")
@@ -223,6 +265,9 @@ def main():
     if file_hash(source, "sha512") != versions["sha512"]:
         raise ValueError("Upstream archive does not match the runtime manifest")
     files, payload_hash = packaged()
+    zip_hash = check_appload_zip()
+    if zip_hash not in (DIST / "RELEASE.md").read_text():
+        raise ValueError("AppLoad ZIP checksum missing from the release notes")
     review = defaultdict(dict)
     for folder in ("ui", "docs/images"):
         for path in (ROOT / folder).rglob("*"):
@@ -279,7 +324,7 @@ def main():
     (DIST / "RESOURCE-AUDIT.md").write_text(
         f"""# Pallida {versions['pallida']} resource review
 
-The AppLoad archive and the copy inside the installer have the same SHA-256 digest, `{payload_hash}`.
+The primary download, `Pallida-AppLoad.zip`, has SHA-256 digest `{zip_hash}`. Every file, link, directory and Unix mode matches the app in the Linux installer. The installer's internal tarball has SHA-256 digest `{payload_hash}`.
 
 ## Checks on this build
 

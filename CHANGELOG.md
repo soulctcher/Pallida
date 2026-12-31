@@ -2,6 +2,7 @@
 
 ## 0.6.2
 
+- Added `Pallida-AppLoad.zip` with one complete folder for fresh installs. The separate Linux installer is now called `Pallida-Linux-installer.zip`.
 - Added an overview for reManager with first-use instructions and a screenshot.
 - Added version history for the Changelog tab.
 - Changed the candidate Vellum recipe to compile the browser interface and its Go backend from source. The browser engine and system libraries are still prebuilt.
