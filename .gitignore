@@ -1,0 +1,15 @@
+/build/
+/dist/
+__pycache__/
+*.pyc
+.directory
+*.log
+.env*
+
+# Local development materials have their own Git index.
+/tests/
+*_test.go
+/docs/*.md
+!/docs/install.md
+!/docs/using-pallida.md
+/scripts/emulator.sh

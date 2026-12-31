@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: MPL-2.0
+"""Set Pallida display names and graphics in the verified staging tree only."""
+
+from functools import cache
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from xml.etree import ElementTree as ET
+
+from omni import replace_resources
+
+ROOT = Path(__file__).resolve().parents[1]
+FIREFOX = ROOT / "build/runtime/firefox"
+CONVERT = shutil.which("magick") or "convert"
+EXTENSIONS = {".svg", ".ico", ".png", ".webp", ".gif"}
+LABELS = {
+    "branding/brand.properties": {
+        "brandShorterName",
+        "brandShortName",
+        "brandFullName",
+    },
+    "branding/brand.ftl": {
+        "-brand-shorter-name",
+        "-brand-short-name",
+        "-brand-full-name",
+        "-brand-shortcut-name",
+        "-brand-product-name",
+    },
+}
+BRAND_PATHS = tuple("/" + key for key in LABELS)
+# Names that have no indication of the brand they contain.
+ILLUSTRATIONS = {
+    "line.svg",
+    "agent-watch-empty.svg",
+    "smart-window-promo-default.svg",
+    "set-default-onboarding.svg",
+    "mr-rtamo-background-image.svg",
+    "hnt-center-animated-no-loop.svg",
+    "widget-privacy-planet.svg",
+}
+WINDOWS = {
+    "tab-groups.svg",
+    "desktop-to-mobile-banner.svg",
+    "windows-guidance-static.svg",
+    "windows-guidance.gif",
+    "widgets-cta.svg",
+    "widget-non-worldcup.png",
+    "omc-newtab-wallpapers.svg",
+    "onboarding-link-preview-image-longpress.svg",
+}
+
+
+def select(path):
+    if path.endswith(BRAND_PATHS):
+        return "brand"
+    if path.endswith(("/appstrings.properties", "/jsonview.properties")):
+        return "message"
+    if "/neterror/supportpages/" in path and path.endswith(".html"):
+        return "help"
+    name = Path(path).name
+    if Path(name).suffix not in EXTENSIONS:
+        return None
+    if "/branding/" in path:
+        if "wordmark" in name:
+            return "wordmark"
+        if "private" in name:
+            return "private"
+        if name == "document.ico":
+            return "document"
+        if name == "document_pdf.svg":
+            return "pdf"
+        return "fox"
+    if name in (
+        "security-error.svg",
+        "no-connection.svg",
+        "trustpanel-graphic-warning.svg",
+    ) or re.search(r"(?:fox|kit)-(?:concern|.*error)", name):
+        return "warning"
+    if name.startswith(
+        ("kit-checkmark", "fox-with-checkmark", "trustpanel-graphic-enabled")
+    ):
+        return "success"
+    if name in (
+        "fox-with-locked-box.svg",
+        "kit-holding-lock.svg",
+        "cpm-fox-illustration.svg",
+    ):
+        return "lock"
+    if name == "trustpanel-graphic-disabled.svg":
+        return "fox"
+    if name.startswith(("addons-mozilla", "extensions-panel-empty", "puzzle-fox.")):
+        return "addon"
+    if name in WINDOWS or name.startswith(
+        (
+            "spaces-preview-kit-",
+            "download-qr-code-var-",
+            "kit-tabs-devices-",
+            "kit-qr-tabs-devices-",
+            "fox-with-device",
+            "fox-with-mobile",
+        )
+    ):
+        return "window"
+    if (
+        name in ("pbm-logo.svg", "kit-pbw.svg", "private-promo-asset.svg")
+        or "/privatebrowsing/" in path
+        and name in ("favicon.svg", "fox-tail.svg")
+    ):
+        return "private"
+    if name.startswith(("thunderbird-", "relay-", "moz-vpn-mail")) or name in (
+        "relay.svg",
+        "send.svg",
+    ):
+        return "mail"
+    if name.startswith(
+        (
+            "vpn-logo",
+            "moz-vpn",
+            "cfr-mozilla-vpn",
+            "mozilla-vpn-promo",
+            "vpn-promo-logo",
+            "vpn-settings-get-started",
+        )
+    ) or name in (
+        "vpn.svg",
+        "lockwise.svg",
+        "tracking-protection.svg",
+        "tracking-protection-dark-theme.svg",
+    ):
+        return "shield"
+    if name in ("focus-logo.svg", "monitor.svg"):
+        return "lens"
+    if "/content/browser/icons/" in path and name.endswith(".ico"):
+        return "fox"
+    # Limit illustration matching to browser-owned files. Leave search,
+    # payments, third-party sites, other browsers and unrelated icons alone.
+    if name in ILLUSTRATIONS or name in (
+        "splash-logo.svg",
+        "pocket-swoosh.svg",
+        "foxy.svg",
+    ):
+        return "fox"
+    if re.search(r"(?:^|-)(?:fox|firefox|mozilla|kit|fenix)(?:-|\.)", name):
+        if name in (
+            "more-from-mozilla-qr-code-simple.svg",
+            "firefox-view.svg",
+            "firefox-wallpaper-desktop-hills-light-rgb.svg",
+        ):
+            return None
+        return "fox"
+    return None
+
+
+@cache
+def graphic(role):
+    # Use only original vector sources, with a tight viewBox for the wordmark.
+    ns = "{http://www.w3.org/2000/svg}"
+    ET.register_namespace("", ns[1:-1])
+    ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
+    mark = ET.parse(ROOT / "ui/fox.svg").getroot()
+    art = ET.parse(ROOT / "ui/runtime-icons.svg").getroot()
+    pieces = {node.get("id"): node for node in art}
+    canvas = ET.Element(
+        ns + "svg", viewBox="0 0 224 70" if role == "wordmark" else "0 0 96 96"
+    )
+    defs = ET.SubElement(canvas, ns + "defs")
+    if role in (
+        "fox",
+        "window",
+        "private",
+        "document",
+        "pdf",
+        "warning",
+        "lock",
+        "success",
+    ):
+        ET.SubElement(defs, ns + "g", id="mark").extend(mark)
+    if role in ("document", "pdf"):
+        defs.append(pieces["paper"])
+    canvas.append(pieces[role])
+    return ET.tostring(canvas)
+
+
+@cache
+def raster(role, suffix, width, height):
+    svg = ET.fromstring(graphic(role))
+    svg.set("width", str(width))
+    svg.set("height", str(height))
+    png = subprocess.check_output(["rsvg-convert"], input=ET.tostring(svg))
+    if suffix == ".png":
+        return png
+    opts = ["-define", "icon:auto-resize=16,32,48,256"] if suffix == ".ico" else []
+    return subprocess.check_output(
+        [CONVERT, "png:-", "-strip", *opts, suffix[1:] + ":-"], input=png
+    )
+
+
+def labels(role, path, old):
+    # Keep the vendor, trademark notice, comments and localization keys intact.
+    text = old.decode("utf-8")
+    if role == "help":
+        # A historical version number and obsolete override instructions in
+        # the offline TLS article describe the upstream desktop application.
+        text = re.sub(
+            r"Starting in Firefox version 74,.*?(?=</p>)",
+            "Pallida requires TLS 1.2 or later by default.\n      ",
+            text,
+            flags=re.S,
+        )
+        return re.sub(r"\bFirefox\b", "Pallida", text).encode()
+    required = set(LABELS.get("/".join(path.split("/")[-2:]), ()))
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        key, sep, value = line.partition("=")
+        if not sep or key.lstrip().startswith(("#", "!")):
+            continue
+        if role == "brand":
+            if key.strip() not in required:
+                continue
+            required.remove(key.strip())
+            if value.strip() not in ("Firefox", "Mozilla Firefox", "Pallida"):
+                raise ValueError(f"Review the new value for {key} in {path}")
+            value = value.replace(value.strip(), "Pallida")
+        else:
+            value = value.replace("Firefox Profiler", "profiler")
+            value = value.replace("Mozilla Firefox", "Pallida").replace(
+                "Firefox", "Pallida"
+            )
+        lines[i] = key + sep + value
+    if required:
+        raise ValueError(f"Review changed product names in {path}: {sorted(required)}")
+    return "".join(lines).encode()
+
+
+def render(role, path, old):
+    if role in ("brand", "message", "help"):
+        return labels(role, path, old)
+    suffix = Path(path).suffix
+    if suffix == ".svg":
+        canvas = ET.fromstring(graphic(role))
+        previous = ET.fromstring(old)
+        for attribute in ("width", "height"):
+            if attribute in previous.attrib:
+                canvas.set(attribute, previous.get(attribute))
+        return ET.tostring(canvas)
+    if suffix == ".ico":
+        return raster(role, suffix, 256, 256)
+    fmt = "-[0]"  # Some upstream .png assets contain AVIF data.
+    size = subprocess.check_output(
+        [CONVERT, fmt, "-format", "%w %h", "info:"], input=old
+    )
+    width, height = map(int, size.split())
+    if not (0 < width <= 4096 and 0 < height <= 4096):
+        raise ValueError(f"Check the new asset dimensions for {path}")
+    return raster(role, suffix, width, height)
+
+
+def main():
+    changed = []
+    localized = []
+    for rel in ("omni.ja", "browser/omni.ja"):
+        names = replace_resources(FIREFOX / rel, select, render)
+        for name in names:
+            inventory = changed if Path(name).suffix in EXTENSIONS else localized
+            inventory.append(f"{rel}/{name}")
+    for suffix in (*LABELS, "appstrings.properties"):
+        if not any(name.endswith("/" + suffix) for name in localized):
+            raise ValueError(f"Missing {suffix}. Review the upstream locale layout.")
+    # This is a customized distribution. Leave application.ini, the network
+    # identity, signed binaries and update channel metadata alone.
+    distribution = FIREFOX / "distribution/distribution.ini"
+    distribution.write_text("[Global]\nid=pallida\nversion=1.0\nabout=Pallida\n")
+    updater = FIREFOX / "updater.ini"
+    text = updater.read_text()
+    for key, value in {
+        "Title": "Pallida Update",
+        "Info": "Installing the update…",
+        "MozillaMaintenanceDescription": "Pallida updates are installed manually.",
+    }.items():
+        text = re.sub(rf"^{key}=.*$", f"{key}={value}", text, flags=re.M)
+    updater.write_text(text)
+    localized += [str(path.relative_to(FIREFOX)) for path in (distribution, updater)]
+    (ROOT / "build/label-inventory.txt").write_text("\n".join(localized) + "\n")
+    print(
+        f"Set Pallida labels in {len(localized)} resources. See build/label-inventory.txt."
+    )
+    icons = FIREFOX / "browser/chrome/icons/default"
+    files = sorted(icons.glob("default*.png"))
+    if not files or not any("/branding/icon" in name for name in changed):
+        raise ValueError("Missing browser icons. Review the upstream layout.")
+    for image in [*files, FIREFOX / "icons/updater.png"]:
+        role = "update" if image.name == "updater.png" else "fox"
+        image.write_bytes(render(role, image.name, image.read_bytes()))
+        changed.append(str(image.relative_to(FIREFOX)))
+    (ROOT / "build/icon-inventory.txt").write_text("\n".join(changed) + "\n")
+    print(f"Replaced {len(changed)} browser graphics. See build/icon-inventory.txt.")
+
+
+if __name__ == "__main__":
+    main()

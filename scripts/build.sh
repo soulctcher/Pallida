@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+set -euo pipefail
+cd "$(dirname "$0")/.."
+arch=${1:-arm64}
+case "$arch" in amd64|arm64) ;; *) exit 2;; esac
+out="build/$arch/Pallida"
+mkdir -p "$out/backend"
+export GOCACHE=${GOCACHE:-"$PWD/build/go-cache"}
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$out/backend/entry" ./backend
+cp manifest.json "$out/"
+cp LICENSE THIRD_PARTY_LICENSE "$out/"
+rsvg-convert -w 256 -h 256 ui/fox.svg > "$out/icon.png"
+cat > build/resources.qrc <<'QRC'
+<RCC><qresource>
+<file alias="ui/AppLoadMain.qml">../ui/AppLoadMain.qml</file>
+<file alias="ui/BookmarkIcon.qml">../ui/BookmarkIcon.qml</file>
+<file alias="ui/FindBar.qml">../ui/FindBar.qml</file>
+<file alias="ui/Preferences.qml">../ui/Preferences.qml</file>
+<file alias="ui/Browser.qml">../ui/Browser.qml</file>
+<file alias="ui/Panels.qml">../ui/Panels.qml</file>
+<file alias="ui/Navigation.qml">../ui/Navigation.qml</file>
+<file alias="ui/Customize.qml">../ui/Customize.qml</file>
+<file alias="ui/TabletLibrary.qml">../ui/TabletLibrary.qml</file>
+<file alias="ui/ControlKey.qml">../ui/ControlKey.qml</file>
+<file alias="ui/Keyboard.qml">../ui/Keyboard.qml</file>
+<file alias="ui/PenInput.qml">../ui/PenInput.qml</file>
+<file alias="ui/fox.svg">../ui/fox.svg</file>
+</qresource></RCC>
+QRC
+"$(qmake6 -query QT_HOST_LIBEXECS)/rcc" --binary --format-version 2 --no-compress build/resources.qrc -o "$out/resources.rcc"

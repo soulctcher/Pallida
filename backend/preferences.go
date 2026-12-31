@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package main
+
+import (
+	"encoding/json"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const defaultHome = "about:blank"
+const defaultLayout = "back,forward,reload,home,address,keyboard"
+
+type preferences struct {
+	Search     string `json:"search"`
+	Home       string `json:"home"`
+	Layout     string `json:"layout"`
+	Bar        bool   `json:"bar"`
+	Folder     string `json:"folder"`
+	FolderName string `json:"folderName,omitempty"`
+}
+
+// Only Home can request a local blank page. Links and typed addresses stay HTTPS-only.
+func validHome(address string) bool {
+	return address == defaultHome || validURL(address)
+}
+
+// Keep navigation and search separate. Never send rejected URLs, credentials
+// or privileged browser addresses to a search provider.
+var engines = map[string]string{
+	"Google":     "https://www.google.com/search?q=",
+	"Bing":       "https://www.bing.com/search?q=",
+	"DuckDuckGo": "https://duckduckgo.com/?q=",
+	"Brave":      "https://search.brave.com/search?q=",
+	"Startpage":  "https://www.startpage.com/sp/search?query=",
+	"Wikipedia":  "https://en.wikipedia.org/wiki/Special:Search?search=",
+}
+
+func location(raw, provider string) string {
+	text := strings.TrimSpace(raw)
+	if text == "" || len(text) > 2048 || strings.ContainsAny(text, "\r\n\t\\") {
+		return ""
+	}
+	host, _, _ := strings.Cut(text, "/")
+	if strings.Contains(text, "://") || !strings.Contains(text, " ") &&
+		(strings.ContainsAny(host, ".:@") || strings.ContainsAny(text, "/?#") || text == "localhost") {
+		address := parseAddress(text)
+		if validURL(address) && !strings.ContainsAny(text, " ") {
+			return address
+		}
+		return ""
+	}
+	first, _, _ := strings.Cut(text, " ")
+	if strings.ContainsAny(first, ":@") || strings.Contains(text, "://") || engines[provider] == "" {
+		return ""
+	}
+	address := engines[provider] + url.QueryEscape(text)
+	if !validURL(address) {
+		return ""
+	}
+	return address
+}
+
+func validLayout(layout string) bool {
+	keys := strings.Split(layout, ",")
+	if len(keys) > 11 {
+		return false
+	}
+	seen := make(map[string]bool)
+	for _, item := range keys {
+		switch item {
+		case "divider", "space":
+			continue
+		case "address", "back", "forward", "reload", "home", "keyboard", "tabs", "bookmarks", "history", "downloads", "print", "private", "new", "full", "settings":
+			if seen[item] {
+				return false
+			}
+			seen[item] = true
+		default:
+			return false
+		}
+	}
+	return seen["address"]
+}
+func loadPreferences(dir, home string) preferences {
+	var pref preferences
+	if data, err := os.ReadFile(filepath.Join(dir, "interface.json")); err == nil {
+		json.Unmarshal(data, &pref)
+	}
+	if !validLayout(pref.Layout) {
+		pref.Layout = defaultLayout
+	}
+	if engines[pref.Search] == "" {
+		pref.Search = "Google"
+	}
+	pref.Home = home
+	return pref
+}
+func atomicFile(name string, data []byte) error {
+	f, e := os.CreateTemp(filepath.Dir(name), ".settings-")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(data)
+	if e == nil {
+		e = f.Sync()
+	}
+	err := f.Close()
+	if e != nil {
+		return e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), name)
+}
+func (p *preferences) save(dir string, cmd command) update {
+	next := *p
+	var err error
+	if cmd.Op == "saveHome" {
+		next.Home = defaultHome
+		if cmd.Value != defaultHome {
+			next.Home = parseAddress(cmd.Value)
+		}
+		if !validHome(next.Home) || strings.ContainsAny(next.Home, "?#") {
+			return update{Error: "Enter an HTTPS home address without credentials, a query or a fragment."}
+		}
+		err = atomicFile(filepath.Join(dir, "home"), []byte(next.Home+"\n"))
+	} else {
+		switch cmd.Op {
+		case "saveSearch":
+			if engines[cmd.Value] == "" {
+				return update{Error: "Choose a search engine."}
+			}
+			next.Search = cmd.Value
+		case "saveLayout":
+			if !validLayout(cmd.Value) {
+				return update{Error: "Keep the address field and use at most 11 items."}
+			}
+			next.Layout = cmd.Value
+		case "setBar":
+			next.Bar = cmd.Value == "on"
+		case "saveFolder":
+			if cmd.Value != "" && cmd.Value != "root" && !isID(cmd.Value) {
+				return update{Error: "Choose a folder again."}
+			}
+			next.Folder = cmd.Value
+		default:
+			return update{Error: "Unknown preference."}
+		}
+		copy := next
+		copy.Home = ""
+		copy.FolderName = ""
+		data, _ := json.Marshal(copy)
+		err = atomicFile(filepath.Join(dir, "interface.json"), data)
+	}
+	if err != nil {
+		return update{Error: "Could not save this setting."}
+	}
+	*p = next
+	return update{Status: cmd.Op, Options: p}
+}

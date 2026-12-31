@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func displayURL(raw string) (string, string) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || len(u.Host) > 255 {
+		return "Pallida", ""
+	}
+	// Leave authentication parameters and fragments out of the QML process.
+	u.User = nil
+	u.RawQuery = ""
+	u.Fragment = ""
+	u.ForceQuery = false
+	site := u.Host
+	if u.Scheme != "https" {
+		site = "Insecure · " + site
+	}
+	if len(u.String()) > 2048 {
+		u.Path = ""
+		u.RawPath = ""
+	}
+	return site, u.String()
+}
+func (b *browser) capture() (update, error) {
+	var msg update
+	tabs, err := b.current()
+	if err != nil {
+		return msg, err
+	}
+	if err := b.describeTabs(tabs, &msg); err != nil {
+		return msg, err
+	}
+	var url string
+	for _, t := range tabs {
+		if t.Context == b.tab {
+			url = t.URL
+		}
+	}
+	if b.lastURL != url {
+		b.lastURL = url
+		b.star = ""
+		if validURL(url) && b.native != nil {
+			if r, err := b.native.call(b.ctx, command{Op: "star"}); err == nil {
+				b.star = r.Guid
+			}
+		}
+	}
+	msg.Star = b.star
+	// Only booleans cross the bridge. Keep the scaling override on the
+	// current reader element, independent of the account's reading profile.
+	var flags struct {
+		Result struct{ Value []struct{ Value bool } }
+	}
+	expr := `(() => {
+      let e = document.activeElement
+      while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
+      const editing = !!e && !e.readOnly && (e.isContentEditable ||
+        e.matches('textarea,input:not([type]),input:is([type=text],[type=number],[type=search],[type=url],[type=tel],[type=email],[type=password])'))
+      const area = document.querySelector("app-manga-reader .reading-area")
+      const reader = !!area?.querySelector("app-single-renderer .image-container > img#image-1")
+      if (reader) area.toggleAttribute("data-pallida-site-scale", ` + strconv.FormatBool(b.siteScale) + `)
+      return [editing, reader]
+    })()`
+	err = b.call("script.evaluate", object{"expression": expr, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &flags)
+	if err != nil {
+		return msg, err
+	}
+	if values := flags.Result.Value; len(values) == 2 {
+		msg.Editing, msg.Reader = values[0].Value, values[1].Value
+	}
+	var shot struct{ Data string }
+	err = b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": 0.93}}, &shot)
+	if err != nil {
+		return msg, err
+	}
+	// A redirect can finish while Gecko paints. Never attach a verified
+	// indicator from the old document to a frame from another document.
+	if msg.Security == "secure" {
+		check, err := b.native.call(b.ctx, command{Op: "pageState"})
+		if err != nil {
+			return msg, err
+		}
+		s := check.State
+		if s == nil || s.ID != b.tab || s.Document != msg.Document || s.URL != url || s.Security != msg.Security {
+			return msg, browserError("library changed")
+		}
+	}
+	msg.Frame = shot.Data
+	msg.Status = "page"
+	return msg, nil
+}
+func explain(e error) string {
+	switch e.Error() {
+	case "library cycle":
+		return "A folder cannot contain itself."
+	case "library name":
+		return "Enter a folder name."
+	case "library tags":
+		return "Use up to 32 tags with at most 80 characters each."
+	case "library find":
+		return "Could not finish searching this page. Try again."
+	case "library location":
+		return "Choose an available download folder."
+	case "library save":
+		return "Could not save. Check for a duplicate login or an empty password."
+	case "library duplicate":
+		return "This address is already bookmarked."
+	case "library clear":
+		return "Pallida could not clear all selected data."
+	case "library expired":
+		return "This selection expired. Try again."
+	case "library missing":
+		return "This bookmark is no longer available."
+	case "library address":
+		return "Enter an HTTPS address without a username or password."
+	case "library changed":
+		return "The page changed. Reopen the menu and try again."
+	case "library unavailable":
+		return "Could not complete this action. Reopen Pallida and try again."
+	case "invalid address":
+		return "Enter an HTTPS address without a username or password."
+	case "no such history entry":
+		return "No more pages in this direction."
+	case "no other tab":
+		return "Only one tab is open."
+	case "pdf":
+		return "Could not create this PDF. Try the visible area or a shorter page."
+	case "library download":
+		return "This download is unavailable. Refresh the list and try again."
+	case "invalid viewport":
+		return "This size is unavailable. Try a different zoom."
+	}
+	return "Could not complete that action. Try again or reload."
+}
+func (cmd command) navigates() bool {
+	switch cmd.Op {
+	case "go", "home", "reload", "back", "forward", "openBookmark", "openHistory", "viewDownload", "tracking":
+		return true
+	case "target":
+		switch cmd.Value {
+		case "new", "private", "open", "duplicate":
+			return true
+		}
+	}
+	return false
+}
+
+func runEngine(parent context.Context, home string) {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	enc := json.NewEncoder(os.Stdout)
+	send := func(u update) {
+		if enc.Encode(u) != nil {
+			cancel()
+		}
+	}
+	fatal := func(s string) {
+		if ctx.Err() == nil {
+			send(update{Fatal: true, Error: s})
+		}
+	}
+	if !validHome(home) {
+		fatal("Check the HTTPS home address.")
+		return
+	}
+	requests := make(chan command, 64)
+	interrupt := make(chan struct{}, 1)
+	go func() {
+		defer cancel()
+		scan := bufio.NewScanner(os.Stdin)
+		for scan.Scan() {
+			var cmd command
+			if json.Unmarshal(scan.Bytes(), &cmd) != nil {
+				continue
+			}
+			if cmd.Op == "stop" {
+				select {
+				case interrupt <- struct{}{}:
+				default:
+				}
+				continue
+			}
+			select {
+			case requests <- cmd:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	var first command
+	for first.Op != "start" {
+		select {
+		case <-ctx.Done():
+			return
+		case first = <-requests:
+		}
+	}
+	send(update{Status: "launch"})
+	profile := "/profile/browser"
+	if runtime.GOARCH != "arm64" {
+		path, err := os.MkdirTemp("", "pallida-session-")
+		if err != nil {
+			fatal("Could not create a temporary profile.")
+			return
+		}
+		defer os.RemoveAll(path)
+		profile = filepath.Join(path, "browser")
+	}
+	b, closeBrowser, err := startBrowser(ctx, profile)
+	defer closeBrowser()
+	if err != nil {
+		fatal("Pallida did not start. Close the app and try again.")
+		return
+	}
+	if err = b.init(); err != nil {
+		fatal("Could not connect to the browser. Check the installation.")
+		return
+	}
+	b.interrupt = interrupt
+	send(update{Status: "loading", Loading: true})
+	if err = b.apply(first, home); err != nil {
+		fatal("Could not open the home page. Check your connection and reopen Pallida.")
+		return
+	}
+	var events <-chan update
+	var progress <-chan struct{}
+	if b.native != nil {
+		events = b.native.events
+		progress = b.native.progress
+	}
+	var tick <-chan time.Time
+	var last time.Time
+	schedule := func(wait time.Duration) {
+		if tick == nil {
+			wait = max(wait, 350*time.Millisecond-time.Since(last))
+			tick = time.After(wait)
+		}
+	}
+	// Draw as soon as the page has a document. Keep a deadline for pages
+	// which render progressively while waiting for scripts.
+	firstDocument := b.firstDocument
+	schedule(1100 * time.Millisecond)
+	// Allow lazy images and canvas readers a final repaint after an action.
+	settle := time.NewTimer(5 * time.Second)
+	var latePaint, loadCheck <-chan time.Time
+	defer settle.Stop()
+	var previous string
+	failures := 0
+	handle := func(err error, navigation bool) bool {
+		var problem browserError
+		if !errors.As(err, &problem) {
+			fatal("Pallida stopped responding. Close and reopen the app.")
+			return false
+		}
+		out := update{Error: explain(err)}
+		if navigation {
+			out.Status = "navigationError"
+			schedule(0)
+		}
+		send(out)
+		return true
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-interrupt:
+			if err := b.stop(); err != nil && !handle(err, false) {
+				return
+			}
+			schedule(30 * time.Millisecond)
+		case <-loadCheck:
+			loadCheck = nil
+			schedule(0)
+		case <-progress:
+			// Re-read the selected tab after redirects and tab switches. A
+			// queued event may already refer to a previous navigation.
+			r, err := b.native.call(ctx, command{Op: "pageState"})
+			if err == nil && r.State != nil && r.State.ID == b.tab && r.State.Loading {
+				send(update{Status: "progress", Loading: true})
+			}
+			schedule(110 * time.Millisecond)
+		case event, ok := <-events:
+			if !ok {
+				events = nil
+				send(update{Status: "dismiss"})
+				continue
+			}
+			send(event)
+		case cmd := <-requests:
+			if cmd.Op == "start" {
+				continue
+			}
+			if cmd.navigates() {
+				send(update{Status: "loading", Loading: true})
+				previous = ""
+			}
+			switch cmd.Op {
+			case "bar":
+				u, err := b.library(command{Op: "bookmarks"})
+				if err == nil {
+					u.Status = "bar"
+					send(u)
+				}
+				continue
+			case "setHome":
+				if validHome(cmd.Value) {
+					home = cmd.Value
+				}
+				continue
+			case "find", "endFind", "zoom", "identity", "resetPermissions", "tracking", "context", "target":
+				u, err := b.pageTool(cmd)
+				if err != nil {
+					if !handle(err, cmd.navigates()) {
+						return
+					}
+					continue
+				}
+				send(u)
+				if u.Status != "loading" && cmd.Op != "zoom" && cmd.Op != "find" && cmd.Op != "endFind" {
+					continue
+				}
+				if u.Status == "loading" {
+					previous = ""
+				}
+			case "moveDownload", "history", "openHistory", "removeHistory", "downloads", "pauseDownload", "resumeDownload", "cancelDownload", "forgetDownload", "deleteDownload", "clearDownloads", "startDownload", "viewDownload", "importDownload", "print":
+				u, err := b.tools(cmd)
+				if err != nil {
+					if !handle(err, cmd.navigates()) {
+						return
+					}
+					continue
+				}
+				send(u)
+				if u.Status != "loading" {
+					continue
+				}
+			case "addBookmark", "addFolder", "editFolder", "removeFolder", "moveBookmark", "saveDestination",
+				"info", "bookmark", "bookmarks", "openBookmark", "removeBookmark", "getBookmark", "editBookmark",
+				"acceptLogin", "declineLogin", "passwords", "askOn", "askOff", "addLogin", "editLogin", "removeLogin",
+				"settings", "cookiePolicy", "saving", "autofill", "clearData":
+				u, err := b.library(cmd)
+				if err != nil {
+					if !handle(err, cmd.navigates()) {
+						return
+					}
+					continue
+				}
+				send(u)
+				if cmd.Op != "openBookmark" {
+					continue
+				}
+			default:
+				if err := b.apply(cmd, home); err != nil {
+					if !handle(err, cmd.navigates()) {
+						return
+					}
+					continue
+				}
+			}
+			if cmd.Op == "newTab" || cmd.Op == "privateTab" || cmd.Op == "normalTab" || cmd.Op == "switchTab" || cmd.Op == "closeTab" || cmd.Op == "nextTab" {
+				send(update{Status: "loading"})
+				previous = ""
+			}
+			schedule(110 * time.Millisecond)
+			settle.Reset(2200 * time.Millisecond)
+			if cmd.Op == "tap" {
+				latePaint = time.After(5600 * time.Millisecond)
+			}
+			if cmd.Op == "paint" || cmd.Op == "size" {
+				previous = ""
+			}
+		case <-firstDocument:
+			firstDocument = nil
+			tick = time.After(65 * time.Millisecond)
+		case <-b.changed:
+			schedule(170 * time.Millisecond)
+		case <-settle.C:
+			schedule(0)
+		case <-latePaint:
+			latePaint = nil
+			schedule(0)
+		case <-tick:
+			tick = nil
+			u, err := b.capture()
+			last = time.Now()
+			if err != nil {
+				failures++
+				if failures < 4 {
+					schedule(500 * time.Millisecond)
+					continue
+				}
+				if !handle(err, false) {
+					return
+				}
+				failures = 0
+				continue
+			}
+			failures = 0
+			if u.Address != "" {
+				firstDocument = nil
+			}
+			if u.Frame == previous {
+				u.Frame = ""
+			} else {
+				previous = u.Frame
+			}
+			send(u)
+			// Cover missed completion notifications during browser-window changes.
+			loadCheck = nil
+			if u.Loading {
+				loadCheck = time.After(1250 * time.Millisecond)
+			}
+		}
+	}
+}
+
+func parseAddress(s string) string {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "://") {
+		s = "https://" + s
+	}
+	return s
+}

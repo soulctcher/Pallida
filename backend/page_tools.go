@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MPL-2.0
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"math"
+	"net/url"
+	"strings"
+)
+
+type pageState struct {
+	Loading                     bool
+	ID, URL, Security, Document string
+	Zoom                        int
+}
+type siteIdentity struct {
+	Host        string   `json:"host"`
+	Document    string   `json:"document"`
+	Secure      bool     `json:"secure"`
+	CanProtect  bool     `json:"canProtect"`
+	Protection  bool     `json:"protection"`
+	Permissions []string `json:"permissions"`
+	Issuer      string   `json:"issuer"`
+	Subject     string   `json:"subject"`
+	Validity    string   `json:"validity"`
+	Protocol    string   `json:"protocol"`
+	Cipher      string   `json:"cipher"`
+	Fingerprint string   `json:"fingerprint"`
+}
+type matchCount struct {
+	Current int  `json:"current"`
+	Total   int  `json:"total"`
+	Limit   int  `json:"limit"`
+	Wrapped bool `json:"wrapped"`
+}
+
+type pageContext struct {
+	Link      string `json:"link,omitempty"`
+	Image     string `json:"image,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Selection string `json:"selection,omitempty"`
+}
+
+type contextTarget struct {
+	tab, document, link, image, title string
+}
+
+//go:embed hit.js
+var hitScript string
+
+// Hit-test in a separate script realm. Keep link queries in the controller
+// until the user explicitly requests a copy or chooses to save the URL.
+func (b *browser) hit(cmd command) (update, error) {
+	b.target = nil
+	var result struct{ Result struct{ Value string } }
+	number := func(x float64) object { return object{"type": "number", "value": math.Max(0, math.Min(1, x))} }
+	err := b.call("script.callFunction", object{"functionDeclaration": hitScript, "target": object{"context": b.tab, "sandbox": "pallida"},
+		"arguments": []object{number(cmd.X), number(cmd.Y)}, "awaitPromise": false}, &result)
+	if err != nil {
+		return update{}, err
+	}
+	var raw pageContext
+	if json.Unmarshal([]byte(result.Result.Value), &raw) != nil {
+		return update{}, browserError("library changed")
+	}
+	safe := func(address string) (string, string) {
+		if !validURL(address) {
+			return "", ""
+		}
+		u, _ := url.Parse(address)
+		return address, u.Host
+	}
+	link, lhost := safe(raw.Link)
+	image, ihost := safe(raw.Image)
+	b.target = &contextTarget{tab: b.tab, document: cmd.Value, link: link, image: image, title: raw.Text}
+	return update{Status: "context", Context: &pageContext{Link: lhost, Image: ihost, Text: raw.Text, Selection: raw.Selection}}, nil
+}
+
+func (b *browser) targetAction(cmd command) (update, error) {
+	if cmd.Fields == nil {
+		return update{}, browserError("library changed")
+	}
+	kind := cmd.Fields.Name
+	var address, title string
+	switch kind {
+	case "bookmark", "history":
+		op := "openBookmark"
+		if kind == "history" {
+			op = "openHistory"
+		}
+		r, err := b.native.call(b.ctx, command{Op: op, Value: cmd.Fields.Address})
+		if err != nil {
+			return update{}, err
+		}
+		address = r.Link
+	case "tab":
+		tabs, err := b.tabs()
+		if err != nil {
+			return update{}, err
+		}
+		for _, tab := range tabs {
+			if tab.Context == cmd.Fields.Address {
+				address = tab.URL
+				break
+			}
+		}
+		if cmd.Value == "duplicate" && validURL(address) {
+			if err = b.activate(cmd.Fields.Address); err != nil {
+				return update{}, err
+			}
+		}
+	case "link", "image", "page":
+		r, err := b.native.call(b.ctx, command{Op: "pageState"})
+		if err != nil {
+			return update{}, err
+		}
+		s := r.State
+		if s == nil || s.ID != b.tab || s.Document == "" {
+			return update{}, browserError("library changed")
+		}
+		if kind == "page" {
+			if s.Document != cmd.Fields.Address {
+				return update{}, browserError("library changed")
+			}
+			address = s.URL
+		} else {
+			if b.target == nil || b.target.tab != s.ID || b.target.document != s.Document {
+				return update{}, browserError("library changed")
+			}
+			address, title = b.target.link, b.target.title
+			if kind == "image" {
+				address = b.target.image
+			}
+			b.target = nil
+		}
+	}
+	if !validURL(address) {
+		return update{}, browserError("invalid address")
+	}
+	switch cmd.Value {
+	case "copy":
+		return update{Status: "copied", Copy: address}, nil
+	case "download":
+		return b.tools(command{Op: "startDownload", Value: address})
+	case "bookmark":
+		if strings.TrimSpace(title) == "" {
+			title = ""
+		}
+		return b.library(command{Op: "addBookmark", Fields: &fields{Name: title, Address: address}})
+	case "new", "private", "duplicate":
+		op := "newTab"
+		if cmd.Value == "private" {
+			op = "privateTab"
+		}
+		if err := b.changeTab(command{Op: op}); err != nil {
+			return update{}, err
+		}
+	case "open":
+	default:
+		return update{}, browserError("library changed")
+	}
+	return update{Status: "loading"}, b.navigate(address)
+}
+
+func (b *browser) pageTool(cmd command) (update, error) {
+	if cmd.Op == "context" {
+		return b.hit(cmd)
+	}
+	if cmd.Op == "target" {
+		return b.targetAction(cmd)
+	}
+	r, err := b.native.call(b.ctx, cmd)
+	if err != nil {
+		return update{}, err
+	}
+	if cmd.Op == "zoom" && r.Zoom > 0 {
+		b.zoom = r.Zoom
+	}
+	if cmd.Op == "tracking" {
+		return update{Status: "loading"}, nil
+	}
+	return update{Status: cmd.Op, Matches: r.Matches, Zoom: r.Zoom, Identity: r.Identity, Settings: r.Settings}, nil
+}

@@ -1,0 +1,67 @@
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Small companion glyphs. The build inserts the folded fox from fox.svg. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <g id="fox"><use xlink:href="#mark"/></g>
+  <g id="warning">
+    <use xlink:href="#mark" transform="scale(.83)"/>
+    <path d="M64 43L91 89H37Z" fill="#f1dfc3" stroke="#2a231e" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M64 59V73 M64 77V82" stroke="#2a231e" stroke-width="5"/>
+  </g>
+  <g id="success">
+    <use xlink:href="#mark" transform="scale(.83)"/>
+    <circle cx="69" cy="68" r="23" fill="#fffefa" stroke="#2a231e" stroke-width="5"/>
+    <path d="M54 66L66 78L83 57" stroke="#2a231e" stroke-width="6" fill="none"/>
+  </g>
+  <g id="lock">
+    <use xlink:href="#mark" transform="scale(.83)"/>
+    <path d="M55 65V52A13 13 0 0 1 81 52V65" stroke="#2a231e" stroke-width="7" fill="none"/>
+    <rect x="47" y="58" width="42" height="32" rx="4" fill="#fffefa" stroke="#2a231e" stroke-width="5"/>
+    <path d="M68 69V80" stroke="#2a231e" stroke-width="6"/>
+  </g>
+  <g id="private">
+    <use xlink:href="#mark" transform="translate(6 6) scale(.88)"/>
+    <path d="M11 34Q28 40 48 36Q68 40 85 34Q84 80 48 59Q12 80 11 34Z" fill="#563d70" stroke="#2a231e" stroke-width="4"/>
+    <path d="M23 45L41 49Q30 61 23 45M73 45L55 49Q66 61 73 45" fill="white"/>
+  </g>
+  <g id="paper" stroke="#2a231e" stroke-linejoin="round" stroke-width="5">
+    <path d="M16 4H60L80 24V92H16Z" fill="#fffefa"/>
+    <path d="M60 4V24H80Z" fill="#f1dfc3"/>
+  </g>
+  <g id="document">
+    <use xlink:href="#paper"/>
+    <use xlink:href="#mark" transform="translate(20 30) scale(.58)"/>
+  </g>
+  <g id="pdf">
+    <use xlink:href="#paper"/>
+    <use xlink:href="#mark" transform="translate(32 22) scale(.33)"/>
+    <path fill="#953a2c" d="M8 54H88V84H8Z"/>
+    <path stroke="#fff" stroke-width="4" fill="none" d="M23 79V60H30Q40 66 30 71H23 M43 60V78H46C60 78 60 60 46 60Z M64 79V60H76 M64 69H74"/>
+  </g>
+  <g id="mail" stroke="#2a231e" stroke-linejoin="round" stroke-width="6">
+    <path fill="#fffefa" d="M6 18H90V78H6Z"/>
+    <path fill="#f1dfc3" d="M6 18L48 52L90 18Z"/>
+  </g>
+  <g id="shield">
+    <path fill="#f1dfc3" stroke="#2a231e" stroke-width="6" d="M48 5L84 18Q85 72 48 90Q11 72 12 18Z"/>
+    <path fill="none" stroke="#2a231e" stroke-width="7" d="M30 44L43 57L67 32"/>
+  </g>
+  <g id="lens" stroke="#2a231e" stroke-width="8">
+    <circle cx="39" cy="39" r="29" fill="#f1dfc3"/>
+    <path d="M60 60L86 86"/>
+  </g>
+  <g id="addon">
+    <path stroke="#2a231e" stroke-width="5" fill="#f1dfc3" d="M9 29H32C20 0 64 0 52 29H70V46C98 34 98 78 70 66V86H9V66C36 78 36 34 9 46Z"/>
+  </g>
+  <g id="update">
+    <path fill="none" stroke="#2a231e" stroke-width="9" d="M79 51A32 32 0 1 1 70 25"/>
+    <path fill="#2a231e" d="M82 4V40H46Z"/>
+  </g>
+  <g id="window">
+    <rect x="4" y="12" width="88" height="72" rx="5" fill="#fffefa" stroke="#2a231e" stroke-width="5"/>
+    <path d="M4 27H92M12 20H17M22 20H27" stroke="#2a231e" stroke-width="3"/>
+    <use xlink:href="#mark" transform="translate(24 32) scale(.5)"/>
+  </g>
+  <g id="wordmark" stroke="#2a231e" fill="none" stroke-width="8">
+    <path d="M8 63V9H26C49 9 49 40 26 40H8 M75 25V63 M75 44A16 16 0 1 1 43 44A16 16 0 1 1 75 44 M91 6V63 M107 6V63 M124 25V63 M124 8V16 M171 6V63 M171 44A16 16 0 1 1 139 44A16 16 0 1 1 171 44 M215 25V63 M215 44A16 16 0 1 1 183 44A16 16 0 1 1 215 44"/>
+  </g>
+</svg>

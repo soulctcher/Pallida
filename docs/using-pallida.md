@@ -1,0 +1,94 @@
+# Using Pallida
+
+[Install or upgrade](install.md) · [Pallida overview](../README.md)
+
+## First steps
+
+Open **Pallida** in AppLoad. A fresh installation opens a local New Tab. Wait until the address bar says **New Tab** or shows your saved home page. Use your finger or the Marker. Move the Marker away from the screen before switching to fingers.
+
+Tap a text field to type. Pallida leaves room for the reMarkable keyboard when it appears. If the tablet keyboard is absent, Pallida shows its own keys. **Shift** changes one letter, **#+=** opens symbols and **Tab** moves between fields. The toolbar keyboard icon toggles the keys manually.
+
+- The toolbar has Back, Forward, Reload, Home, the address field, a bookmark star, the keyboard, the three-line application menu and Close. Tap the address or press **Ctrl+L** to enter an HTTPS URL or a search. The displayed address omits queries and fragments.
+- An hourglass and **Loading page…** appear while the page loads. The × in the Reload position is **Stop**. If you removed Reload, tap the × inside the address bar instead. Stop keeps the part already displayed when possible. Press **Esc** to stop or **Ctrl+R** or **F5** to reload.
+- Swipe vertically to scroll. Swipe left for the right arrow and right for the left arrow. In a comic reader the site decides which direction turns a page. You can also tap the site's own controls.
+- **Menu → Find in Page** or **Ctrl+F** opens a search bar. Type a phrase. The arrows step through matches, including those off screen. Choose **Highlight All**, **Match Case**, **Whole Words** or **Match Accents**. Use **F3** for next, **Shift+F3** for previous and **Esc** to finish.
+- **Menu → Zoom** changes the site’s page size from 30% to 300%. Tap **−** or **+**, or tap the percentage to reset to 100%. Keyboard shortcuts are **Ctrl+−**, **Ctrl++** and **Ctrl+0**. **More Tools** includes Redraw, Close tab and Send Escape.
+- Tap the **Full Screen** icon beside Zoom or press **F11** to hide the toolbar and use the full display resolution (1620 × 2160 on a Paper Pro in portrait at 100% zoom). Hold still on a page for about a second and lift to restore the toolbar. The regular toolbar view uses a smaller image to reduce redraw time.
+- In supported single-page readers, **Menu → Fit page** starts on. Pallida centers the complete page at its original proportions, with margins when needed. Tap **Fit page** to switch back to the site's sizing for this session. Swipe up to see the bottom of a tall page in that mode. This setting stays local to Pallida. It leaves continuous scrolling, two-page spreads and other devices alone.
+- [**Menu → Help → About Pallida**](images/about.png) shows the Pallida version, device, architecture, credits and links to the repository, releases and license. **Help → Pallida user guide** opens this guide on GitHub.
+- **Menu → Quit** or the toolbar **×** closes the browser. Allow a few seconds for profile shutdown before reopening. Log out of the site before lending the tablet to someone else.
+
+Pallida shows one tab at a time. The browser handles cookies, JavaScript, images and HTTPS. Pallida forwards input and shows compressed snapshots, so page changes can lag. Desktop file pickers, add-ons and permission dialogs are unavailable. Page alerts and confirmations are dismissed. WebGL, audio, camera and microphone access are disabled. Some sites require features this frontend does not provide.
+
+## Site information and long presses
+
+Tap the shield at the left of the address bar to open [Site Information](images/site-information.png). A checked shield means the browser verified the connection. Check the host name before entering a password. A warning means the connection could not be verified. Local pages have no shield.
+
+- Tap **Connection secure** to see the certificate, issuer, validity dates, fingerprint and encryption details.
+- **Enhanced Tracking Protection** changes protection for this site and reloads the page after confirmation. Save any edits first.
+- **Permissions** lists site-specific decisions and lets you reset them. **Clear cookies and site data** asks you to confirm the domain before clearing it and its subdomains. You may be signed out.
+
+Hold still with a finger or the Marker for about 0.6 seconds. The context menu opens while you’re still pressing. Lift, then tap an option. Hold a link to copy it, bookmark it, save it or open it in a new tab or private window. Hold an image to open, save or copy its link. Hold selected text to copy or search it. Hold the page or the address bar for page actions. Holding a tab, bookmark, folder or history entry brings up actions for that item. Full Screen reserves this gesture for restoring the toolbar.
+
+## Settings and search
+
+Choose **Menu → Settings** or type `about:preferences` in the address bar. **Find in Settings** searches the tablet controls. The page runs locally in AppLoad. Close it to return to the same tab.
+
+[**Settings → Search**](images/search.png) sets the address bar provider. Choose Google (default), Bing, DuckDuckGo, Brave, Startpage or Wikipedia. A submitted search goes to the selected provider, including in private windows. Pallida does not send search suggestions as you type. A fresh installation starts on a blank New Tab (`about:blank`) regardless of search provider.
+
+## Home and toolbars
+
+**Menu → Settings → Home** changes the startup page and the Home button together. Enter a plain HTTPS address, tap **Use Current Page** to use the current address without its query or fragment, or **Restore Default** to open a local New Tab. Tap **Save**. Back returns to the previous settings screen. With the keyboard visible, Back hides it first.
+
+Open **Settings → Customize Toolbar** or **More Tools → Customize Toolbar**. Drag a button from Available tools to the top strip, then drop it at the insertion line. Drag a button along the strip to move it, or down into Available tools to remove it. Add dividers and flexible spaces the same way. Keep the address field and up to ten other items. The application menu, Close and private indicator have reserved positions. **Restore Defaults** resets the preview. **Done** saves it and **Cancel** keeps the previous layout.
+
+Turn on **Settings → Bookmarks Toolbar** or press **Ctrl+Shift+B** to show quick links below the address field. The first four bookmarks or folders in the library are visible. The book icon opens the full list.
+
+## Tabs, private browsing and history
+
+- **New Tab** or **Ctrl+T** opens an address field. Tap a tab to switch to it, or tap the **Tabs** icon next to **New Tab** in the menu. The tab strip appears with the second tab. The plus button opens another tab, **Ctrl+Tab** cycles through tabs and **Ctrl+W** closes the active tab or quits from the last tab.
+- **New Private Window** or **Ctrl+Shift+P** opens a private window. Its tabs share a private session. Look for the purple mask on the toolbar. Tap it for privacy information or to open a regular tab. The mask and tab strip are hidden in Full Screen along with the other controls.
+- Closing the last private tab discards that session's cookies and site storage. Private pages stay out of browsing history. Bookmarks, downloads, saved PDFs and settings changes persist. Private browsing does not hide network activity.
+- **History** or **Ctrl+H** lists visited web pages, newest first. Tap a page to reopen it. The row's × removes visits to that address after confirmation. **Clear browsing history** removes all visits after confirmation.
+
+## Save as PDF
+
+Choose **Menu → Save as PDF** or press **Ctrl+P**. **Visible area** saves the current page image at the current scroll position on one sheet, excluding the toolbar. Full Screen gives a higher resolution image. **Whole page** uses the site’s print layout and paginates the document. Websites can change or hide content when printed. Content that a site has not loaded yet may be absent.
+
+Choose **Settings → Save as PDF** or tap **Save to** in the print dialog to pick a destination. On the first save to the default location, Pallida asks the tablet to create **Pallida PDFs** at the top level of My files. You can also select My files itself or an existing folder. If the destination is removed, choose another one. PDFs appear as reMarkable documents and can sync with your account. This also applies to PDFs saved during private browsing. Wait for confirmation before quitting. The transfer limit is 64 MiB.
+
+## Downloads
+
+Open **Settings → Downloads → Save files to**. Choose **Downloads**, **Documents**, **Books**, **Images** or a custom folder name. All these locations are inside Pallida’s private downloads directory. The PDF destination in My files is separate.
+
+Turn on **Always ask where to save files** for a folder choice as each transfer finishes. The file stays in the default folder if you dismiss the choice. To move it later, tap the completed transfer in **Downloads** and choose **Save files to**.
+
+Follow a download link or use **Menu → Downloads → New download** with an HTTPS file address. Open **Downloads** or press **Ctrl+J** to see progress. Tap a transfer to pause, resume, retry or cancel it. A transfer may restart from the beginning if the server cannot resume it.
+
+Open supported images, text files and PDFs in a tab. For a downloaded PDF, **Save to My files** copies it into your selected folder. Other formats remain in the browser's downloads directory. Pallida never executes downloaded programs. **Remove from list** and **Clear list** keep completed files. **Delete file** removes a file after confirmation. Previously imported copies in My files are separate. Private downloads have a separate list and leave the downloaded files on the tablet.
+
+## Bookmarks
+
+Tap the **star** or press **Ctrl+D** to save the current page. Tap the filled star to edit it. Bookmarks keep the entire URL, including query parameters and fragments. Avoid saving temporary sign-in links.
+
+Open [**Menu → Bookmarks**](images/bookmarks.png) or press **Ctrl+Shift+O** or **Ctrl+B**. Tap an entry to visit the page or open a folder. Icons come from the browser’s local cache. Sites without a saved icon show an initial.
+
+- **Add Bookmark** saves an HTTPS address. **New Folder** creates a folder inside the current one. The top level is the Pallida folder in Other Bookmarks.
+- **Edit** changes the name, URL, comma-separated tags or **Location**. Change a bookmark’s or folder’s location to move it. **Remove** asks for confirmation. Removing a folder also removes everything inside it.
+- **Search** looks through names, addresses and tags in all folders. **Sort** offers Manual order, Name and Most recently added. In manual order, hold an entry and choose **Move Up** or **Move Down**.
+
+## Passwords
+
+On a supported HTTPS form, check the site in the **Save password?** or **Update password?** prompt, then choose **Save**, **Update** or **Not now**. Prompts time out after one minute. An existing session can keep you signed in without creating a saved password. Sites with custom sign-in flows may never trigger a prompt.
+
+- **Menu → Passwords** lists saved website logins, with the current site first. Choose **Add password** to enter a website, username and password manually. Only the site's origin is stored for a login.
+- Tap a login to edit its username or enter a **New password**. Leave the new password blank to keep the existing one. **Remove** asks for confirmation. Change the password on the website separately.
+- **Ask to save on this site** controls offers for the current site. **Settings → Privacy & Security** controls saving and autofill globally. Turning off password saving also suspends autofill. Revisit a page to test changed preferences.
+
+**Anyone who can open Pallida can use saved logins and active sessions.** Use a device passcode and only save passwords on a trusted tablet. The browser manages the local password store. Pallida does not offer a Primary Password screen, password reveal, export, account sync or a dropdown to select among several logins on a site. A previously saved password is never sent to the editor.
+
+## Privacy & Security
+
+Open **Menu → Settings → Privacy & Security**. **Cookies and site data** offers Standard protection, blocking third-party cookies or blocking all cookies. Stricter settings can prevent sign-in. **Clear browsing data** lets you clear the current site and its subdomains, all cookies and site data, cached files and pages, or browsing history. Each choice asks for confirmation. Clearing cookies can sign you out. Saved passwords and bookmarks remain. Clearing history leaves open pages in place.
+
+To speed up repeat visits, Pallida can reuse up to 48 MiB of cacheable website files on disk for regular browsing. Choose **Clear browsing data → Cached files and pages** to remove them. The next visit may take longer. The browser process starts when you open Pallida and exits on Quit.

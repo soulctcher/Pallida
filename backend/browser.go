@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+//go:embed user.js
+var prefs []byte
+
+//go:embed userContent.css
+var css []byte
+
+//go:embed observe.js
+var observer string
+
+type object = map[string]any
+type response struct {
+	ID     int             `json:"id"`
+	Method string          `json:"method"`
+	Result json.RawMessage `json:"result"`
+	Error  string          `json:"error"`
+}
+type browser struct {
+	ctx                             context.Context
+	ws                              *websocket.Conn
+	changed                         chan struct{}
+	interrupt                       <-chan struct{}
+	zoom                            int
+	firstDocument                   chan struct{}
+	responses                       chan response
+	id                              int
+	tab                             string
+	width, height                   int
+	scale                           float64
+	siteScale                       bool
+	native                          *integration
+	version, buildID, star, lastURL string
+	known                           map[string]bool
+	target                          *contextTarget
+	downloads                       string
+}
+
+func startBrowser(ctx context.Context, profile string) (*browser, func(), error) {
+	noop := func() {}
+	if err := os.MkdirAll(filepath.Join(profile, "chrome"), 0700); err != nil {
+		return nil, noop, err
+	}
+	downloads := filepath.Join(profile, "downloads")
+	if err := os.MkdirAll(downloads, 0700); err != nil {
+		return nil, noop, err
+	}
+	for file, data := range map[string][]byte{"user.js": prefs, "chrome/userContent.css": css} {
+		if err := os.WriteFile(filepath.Join(profile, file), data, 0600); err != nil {
+			return nil, noop, err
+		}
+	}
+	serverPath := filepath.Join(profile, "WebDriverBiDiServer.json")
+	os.Remove(serverPath)
+	exe := "/firefox/firefox"
+	if runtime.GOARCH != "arm64" {
+		exe = os.Getenv("PALLIDA_FIREFOX")
+		if exe == "" {
+			exe = "firefox"
+		}
+	}
+	cmd := exec.Command(exe, "--no-remote", "--headless", "--profile", profile, "--remote-debugging-port", "0", "about:blank")
+	cmd.Env = append(os.Environ(), "MOZ_HEADLESS=1", "MOZ_CRASHREPORTER_DISABLE=1", "MOZ_ENABLE_WAYLAND=0", "GSETTINGS_BACKEND=memory", "PULSE_SERVER=unix:/nonexistent", "NO_AT_BRIDGE=1")
+	var ln *net.UnixListener
+	if runtime.GOARCH == "arm64" || os.Getenv("PALLIDA_FIREFOX") != "" {
+		l, remove, err := startIntegration()
+		if err != nil {
+			return nil, noop, err
+		}
+		defer remove()
+		ln = l
+		cmd.Env = append(cmd.Env, "PALLIDA_SOCKET="+l.Addr().String(), "PALLIDA_DOWNLOADS="+downloads)
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, noop, err
+	}
+	done := make(chan struct{})
+	go func() { cmd.Wait(); close(done) }()
+	var b *browser
+	cleanup := func() {
+		if b != nil {
+			b.ws.SetWriteDeadline(time.Now().Add(time.Second))
+			b.ws.WriteJSON(object{"id": b.id + 1, "method": "browser.close", "params": object{}})
+			b.ws.Close()
+			if b.native != nil {
+				b.native.conn.Close()
+			}
+		} else {
+			cmd.Process.Signal(syscall.SIGTERM)
+		}
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			cmd.Process.Kill()
+			<-done
+		}
+	}
+	timeout := time.After(55 * time.Second)
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, cleanup, ctx.Err()
+		case <-done:
+			return nil, cleanup, errors.New("browser quit")
+		case <-timeout:
+			return nil, cleanup, errors.New("browser timeout")
+		case <-time.After(120 * time.Millisecond):
+			data, err := os.ReadFile(serverPath)
+			var srv struct {
+				Port int `json:"ws_port"`
+			}
+			if err != nil || json.Unmarshal(data, &srv) != nil || srv.Port < 1024 || srv.Port > 65535 {
+				continue
+			}
+			dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
+			ws, _, err := dialer.DialContext(ctx, "ws://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(srv.Port))+"/session", nil)
+			if err != nil {
+				continue
+			}
+			b = &browser{ctx: ctx, ws: ws, changed: make(chan struct{}, 1), firstDocument: make(chan struct{}, 1), responses: make(chan response, 2)}
+			b.downloads = downloads
+			ws.SetReadLimit(96 << 20)
+			go b.read()
+			if ln != nil {
+				b.native, err = connectIntegration(ctx, ln)
+				if err != nil {
+					return nil, cleanup, err
+				}
+			}
+			return b, cleanup, nil
+		}
+	}
+}
+
+func (b *browser) read() {
+	defer close(b.responses)
+	for {
+		var msg response
+		if b.ws.ReadJSON(&msg) != nil {
+			return
+		}
+		if msg.Method != "" {
+			if msg.Method == "browsingContext.domContentLoaded" {
+				select {
+				case b.firstDocument <- struct{}{}:
+				default:
+				}
+			}
+			select {
+			case b.changed <- struct{}{}:
+			default:
+			}
+			continue
+		}
+		select {
+		case b.responses <- msg:
+		case <-b.ctx.Done():
+			return
+		}
+	}
+}
+
+type browserError string
+
+func (e browserError) Error() string { return string(e) }
+func (b *browser) call(method string, p object, out any) error {
+	b.id++
+	b.ws.SetWriteDeadline(time.Now().Add(4 * time.Second))
+	if err := b.ws.WriteJSON(object{"id": b.id, "method": method, "params": p}); err != nil {
+		return err
+	}
+	timeout := 30 * time.Second
+	if method == "browsingContext.print" {
+		timeout = 90 * time.Second
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	// Even a BiDi navigation with wait=none may not reply until HTTP
+	// headers arrive. Service Stop on the separate browser chrome socket
+	// while keeping this command's response in sequence.
+	interrupt := b.interrupt
+	if method == "browsingContext.setViewport" {
+		// Startup sets the viewport before navigating to the home page.
+		// Leave an early Stop queued for the navigation itself.
+		interrupt = nil
+	}
+	var stopErr error
+	stopped := false
+	for {
+		select {
+		case <-interrupt:
+			// A tab switch can invalidate Stop. Always drain the outstanding
+			// reply before reporting that error or starting another command.
+			stopErr = b.stop()
+			stopped = stopped || stopErr == nil
+		case <-b.ctx.Done():
+			return b.ctx.Err()
+		case <-timer.C:
+			return errors.New("Browser request timed out")
+		case r, ok := <-b.responses:
+			if !ok || r.ID != b.id {
+				return errors.New("connection ended")
+			}
+			if r.Error != "" {
+				if stopped && (method == "browsingContext.navigate" || method == "browsingContext.reload" || method == "browsingContext.traverseHistory") {
+					return nil
+				}
+				return browserError(r.Error)
+			}
+			if out != nil {
+				if err := json.Unmarshal(r.Result, out); err != nil {
+					return err
+				}
+			}
+			return stopErr
+		}
+	}
+}
+func (b *browser) stop() error {
+	_, err := b.native.call(b.ctx, command{Op: "stop", Value: b.tab})
+	select {
+	case b.changed <- struct{}{}:
+	default:
+	}
+	return err
+}
+func (b *browser) init() error {
+	var session struct {
+		Capabilities struct{ BrowserVersion string }
+	}
+	if err := b.call("session.new", object{"capabilities": object{"alwaysMatch": object{"acceptInsecureCerts": false, "unhandledPromptBehavior": "dismiss"}}}, &session); err != nil {
+		return err
+	}
+	b.version = session.Capabilities.BrowserVersion
+	if b.native != nil {
+		info, err := b.native.call(b.ctx, command{Op: "startup"})
+		if err != nil {
+			return err
+		}
+		b.version, b.buildID = info.Version, info.Build
+	}
+	if _, err := b.current(); err != nil {
+		return err
+	}
+	// The bundled controller can focus the original browser directly. Only
+	// an unconfigured desktop browser needs a fresh tab to leave its URL bar.
+	if b.native == nil {
+		var foreground tabInfo
+		if err := b.call("browsingContext.create", object{"type": "tab", "background": false}, &foreground); err != nil {
+			return err
+		}
+		if err := b.call("browsingContext.close", object{"context": b.tab}, nil); err != nil {
+			return err
+		}
+		b.known = map[string]bool{foreground.Context: true}
+		b.tab = foreground.Context
+		if err := b.call("browsingContext.activate", object{"context": b.tab}, nil); err != nil {
+			return err
+		}
+	}
+	if err := b.call("session.subscribe", object{"events": []string{"script.message", "browsingContext.load", "browsingContext.domContentLoaded", "browsingContext.contextCreated", "browsingContext.contextDestroyed", "browsingContext.navigationFailed"}}, nil); err != nil {
+		return err
+	}
+	return b.call("script.addPreloadScript", object{"functionDeclaration": observer, "sandbox": "pallida", "arguments": []object{{"type": "channel", "value": object{"channel": "paint"}}}}, nil)
+}
+
+type tabInfo struct {
+	Context string
+	URL     string
+}
+
+func (b *browser) tabs() ([]tabInfo, error) {
+	var tree struct{ Contexts []tabInfo }
+	err := b.call("browsingContext.getTree", object{"maxDepth": 0}, &tree)
+	if err == nil && len(tree.Contexts) == 0 {
+		err = errors.New("no tab")
+	}
+	return tree.Contexts, err
+}
+func (b *browser) current() ([]tabInfo, error) {
+	tabs, err := b.tabs()
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(tabs))
+	selected := b.tab
+	for _, tab := range tabs {
+		seen[tab.Context] = true
+		if !b.known[tab.Context] {
+			selected = tab.Context
+		}
+	}
+	if !seen[selected] {
+		selected = tabs[len(tabs)-1].Context
+	}
+	b.known = seen
+	if selected != b.tab {
+		if err = b.activate(selected); err != nil {
+			return nil, err
+		}
+	}
+	return tabs, nil
+}
+func (b *browser) viewport(w, h int, dpr float64) error {
+	if w < 250 || w > 2160 || h < 100 || h > 2160 || dpr < 0.5 || dpr > 4 || float64(w*h)*dpr*dpr > 4100000 {
+		return browserError("invalid viewport")
+	}
+	err := b.call("browsingContext.setViewport", object{"context": b.tab, "viewport": object{"width": w, "height": h}, "devicePixelRatio": dpr}, nil)
+	if err == nil {
+		b.width = w
+		b.height = h
+		b.scale = dpr
+	}
+	return err
+}
+func (b *browser) openHome(home string) error {
+	if home == defaultHome {
+		return b.call("browsingContext.navigate", object{"context": b.tab, "url": defaultHome, "wait": "none"}, nil)
+	}
+	return b.navigate(home)
+}
+func (b *browser) navigate(address string) error {
+	if !validURL(address) {
+		return browserError("invalid address")
+	}
+	return b.call("browsingContext.navigate", object{"context": b.tab, "url": address, "wait": "none"}, nil)
+}
+func (b *browser) actions(source object) error {
+	return b.call("input.performActions", object{"context": b.tab, "actions": []object{source}}, nil)
+}
+
+var special = map[string]string{
+	"Backspace": "\ue003", "Tab": "\ue004", "Enter": "\ue007", "Esc": "\ue00c", "PageUp": "\ue00e", "PageDown": "\ue00f",
+	"End": "\ue010", "Home": "\ue011", "Left": "\ue012", "Up": "\ue013", "Right": "\ue014", "Down": "\ue015", "Delete": "\ue017",
+}
+
+func (b *browser) key(value string) error {
+	if k, ok := special[value]; ok {
+		value = k
+	}
+	if len([]rune(value)) != 1 {
+		return browserError("invalid key")
+	}
+	return b.actions(object{"type": "key", "id": "keyboard", "actions": []object{
+		{"type": "keyDown", "value": value}, {"type": "keyUp", "value": value}}})
+}
+func (b *browser) apply(cmd command, home string) error {
+	// The frame fills the display, while WebDriver accepts CSS pixels in
+	// the zoomed viewport. Device-pixel ratio does not enter this mapping.
+	pos := func(v float64, n int) int {
+		if b.zoom > 0 {
+			n = (n*100 + b.zoom/2) / b.zoom
+		}
+		return min(n-1, max(0, int(v*float64(n))))
+	}
+	switch cmd.Op {
+	case "fit":
+		b.siteScale = cmd.Value == "site"
+		return nil
+	case "start", "size":
+		if err := b.viewport(cmd.W, cmd.H, cmd.Scale); err != nil {
+			return err
+		}
+		if cmd.Op == "start" {
+			return b.openHome(home)
+		}
+		if cmd.Value == "input" {
+			// Keep a focused field visible above the touch keyboard.
+			return b.call("script.evaluate", object{
+				"target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false,
+				"expression": `(() => {
+                    const e = document.activeElement
+                    if (e && (e.isContentEditable || e.matches("input,textarea")))
+                        e.scrollIntoView({block:"nearest",behavior:"instant"})
+                })()`}, nil)
+		}
+		return nil
+	case "home":
+		return b.openHome(home)
+	case "go":
+		return b.navigate(parseAddress(cmd.Value))
+	case "stop":
+		return b.stop()
+	case "reload":
+		return b.call("browsingContext.reload", object{"context": b.tab, "wait": "none"}, nil)
+	case "back", "forward":
+		delta := 1
+		if cmd.Op == "back" {
+			delta = -1
+		}
+		return b.call("browsingContext.traverseHistory", object{"context": b.tab, "delta": delta}, nil)
+	case "newTab", "privateTab", "normalTab", "switchTab", "closeTab", "nextTab":
+		return b.changeTab(cmd)
+	case "key":
+		return b.key(cmd.Value)
+	case "tap":
+		return b.actions(object{"type": "pointer", "id": "pen", "parameters": object{"pointerType": "mouse"}, "actions": []object{
+			{"type": "pointerMove", "x": pos(cmd.X, b.width), "y": pos(cmd.Y, b.height), "duration": 0},
+			{"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}}})
+	case "scroll":
+		return b.actions(object{"type": "wheel", "id": "touch", "actions": []object{
+			{"type": "scroll", "x": pos(cmd.X, b.width), "y": pos(cmd.Y, b.height), "deltaX": 0, "deltaY": max(-b.height, min(b.height, cmd.Delta)), "duration": 0}}})
+	case "paint":
+		return nil
+	}
+	return browserError("unknown command")
+}

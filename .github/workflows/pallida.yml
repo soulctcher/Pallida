@@ -1,0 +1,93 @@
+name: Pallida ARM64
+on:
+  schedule:
+    - cron: '23 12 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a prerelease after distribution approval"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+
+concurrency:
+  group: pallida-release
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.feed.outputs.version }}
+      tag: ${{ steps.feed.outputs.tag }}
+      build: ${{ steps.feed.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare Mozilla stable with existing candidates
+        id: feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 scripts/runtime.py --latest)
+          [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=pallida-build-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            latest=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+            if [[ "$latest" == pallida-* ]]; then
+              current=$(gh release download "$latest" --pattern versions.json --output - | jq -r '.engine // empty')
+              if [[ "$current" == "$version" ]]; then
+                echo "The current engine is already packaged." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+            fi
+          fi
+          echo "build=yes" >> "$GITHUB_OUTPUT"
+
+  candidate:
+    needs: check
+    if: needs.check.outputs.build == 'yes' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y qt6-base-dev-tools qmake6 librsvg2-bin imagemagick binutils gnupg
+      - name: Verify and assemble ARM64 package
+        run: |
+          go mod verify
+          go vet ./...
+          python3 scripts/runtime.py --version "$VERSION"
+          ./scripts/package.sh
+      # A push or scheduled build cannot publish a release.
+      - name: Create a Pallida prerelease
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app=$(jq -er '.pallida' dist/versions.json)
+          gh release create "$TAG" --prerelease --target "$GITHUB_SHA" \
+            --title "Pallida $app · ARM64 · ${GITHUB_SHA:0:8}" \
+            --notes "Pallida for the original Paper Pro. Read https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/install.md first. Enabling Developer Mode resets your tablet. Download Pallida-install.zip and extract it on your computer. Run the installer with --check before installing." \
+            dist/Pallida-install.zip dist/Pallida.tar.gz.sha512 \
+            dist/Pallida.tar.gz dist/install.sh dist/versions.json dist/SHA256SUMS

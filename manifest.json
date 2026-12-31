@@ -1,0 +1,10 @@
+{
+  "id": "net.soulctcher.pallida",
+  "name": "Pallida",
+  "entry": "/ui/AppLoadMain.qml",
+  "loadsBackend": true,
+  "canHaveMultipleFrontends": false,
+  "supportsScaling": true,
+  "aspectRatio": "auto",
+  "width": "auto"
+}

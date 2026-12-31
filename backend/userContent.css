@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Complete transitions promptly while preserving the events used by web apps. */
+@-moz-document url-prefix("https://"), url-prefix("http://") {
+  :root:not([data-pallida-native-timing]),
+  :root:not([data-pallida-native-timing]) *,
+  :root:not([data-pallida-native-timing]) *::before,
+  :root:not([data-pallida-native-timing]) *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Some portrait readers fit pages to width. Constrain
+     the page before the browser paints it, leaving the tap zones and the
+     site's original images intact. Exclude spreads and continuous strips. */
+  app-manga-reader .reading-area:not([data-pallida-site-scale])
+    app-single-renderer .image-container > img#image-1 {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    object-fit: contain !important;
+    object-position: center !important;
+  }
+}
