@@ -19,6 +19,54 @@
     for (const w of windows()) watchWindow(w)
     Services.obs.addObserver(watchWindow,"browser-delayed-startup-finished")
 
+    // Client-side navigation can fetch the next view before changing the
+    // address. Retain only IDs and start times for outstanding data reads.
+    // No request bodies, headers or addresses leave the browser.
+    const reads = new Map()
+    let navigation = null
+    function pendingView(doc) {
+      if (!navigation || navigation.doc !== doc || Date.now() > navigation.since + 45000) return false
+      for (const read of reads.values()) {
+        if (read.doc === doc && read.start >= navigation.since && read.start <= navigation.until) return true
+      }
+      return false
+    }
+    function linkActivated({value,since}) {
+      const b = current(), now = Date.now()
+      if (value !== NavigableManager.getIdForBrowser(b) || !(since > 0) || now - since > 3000) return {}
+      const doc = b.browsingContext.currentWindowGlobal?.innerWindowId
+      if (!doc) return {}
+      navigation = {doc, since, until:now + 1200}
+      if (pendingView(doc)) send({event:"loadChanged"})
+      return {}
+    }
+    function dataRequest(subject, topic) {
+      if (topic === "http-on-stop-request" && !reads.size) return
+      const channel = subject.QueryInterface(I.nsIHttpChannel)
+      const id = channel.channelId
+      if (topic === "http-on-stop-request") {
+        const read = reads.get(id)
+        if (!read) return
+        reads.delete(id)
+        if (navigation?.doc === read.doc && read.start >= navigation.since && read.start <= navigation.until) {
+          // Include a follow-up read issued by a route resolver.
+          navigation.until = Math.min(navigation.since + 5000, Math.max(navigation.until, Date.now()+300))
+          if (!pendingView(read.doc)) send({event:"loadChanged"})
+        }
+        return
+      }
+      const info = channel.loadInfo, type = info.externalContentPolicyType
+      if (type !== I.nsIContentPolicy.TYPE_XMLHTTPREQUEST && type !== I.nsIContentPolicy.TYPE_FETCH) return
+      if (channel.requestMethod !== "GET" || reads.size >= 64) return
+      const doc = info.innerWindowID
+      if (!doc || doc !== current().browsingContext.currentWindowGlobal?.innerWindowId) return
+      const wasLoading = pendingView(doc)
+      reads.set(id,{doc,start:Date.now()})
+      if (!wasLoading && pendingView(doc)) send({event:"loadChanged"})
+    }
+    const dataTopics = ["http-on-modify-request","http-on-stop-request"]
+    for (const topic of dataTopics) Services.obs.addObserver(dataRequest,topic)
+
     function pageState(browser = current()) {
       const uri = browser.currentURI
       const id = NavigableManager.getIdForBrowser(browser)
@@ -38,7 +86,7 @@
               !info.isNotValidAtThisTime) security = "secure"
         } catch {} // Missing or changing security state stays unverified.
       }
-      const loading = !!browser.webProgress?.isLoadingDocument
+      const loading = !!browser.webProgress?.isLoadingDocument || pendingView(browser.browsingContext.currentWindowGlobal?.innerWindowId)
       return {id, document, url:uri?.spec.slice(0,8192), security, zoom, loading}
     }
 

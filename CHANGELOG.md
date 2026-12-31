@@ -1,5 +1,10 @@
 # Pallida changes
 
+## 0.6.5
+
+- Tapping a clickable cover or image card now gives the same feedback as following a title link.
+- When a site fetches the next view inside the current page, the toolbar shows **Loading page…** and offers **Stop** while the data loads. This also works in Full Screen.
+
 ## 0.6.4
 
 - The address bar darkens when you follow a link, including links that update the current page. It returns to normal when the new content appears.

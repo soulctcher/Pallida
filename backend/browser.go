@@ -207,8 +207,16 @@ func (b *browser) read() {
 // The reader also sees messages from background tabs. Only the engine
 // goroutine can check the selected tab and send an update to the UI.
 func (b *browser) linkFeedback(s linkSignal) {
-	if b.onLink != nil && s.context == b.tab {
+	if s.context != b.tab {
+		return
+	}
+	if b.onLink != nil {
 		b.onLink(s.opening)
+	}
+	if s.opening && b.native != nil {
+		// A data request can start before the click notification reaches us.
+		// The acknowledgement above need not wait for the browser bridge.
+		_, _ = b.native.call(b.ctx, command{Op: "linkActivated", Value: b.tab})
 	}
 }
 
@@ -384,6 +392,9 @@ func (b *browser) navigate(address string) error {
 	return b.call("browsingContext.navigate", object{"context": b.tab, "url": address, "wait": "none"}, nil)
 }
 func (b *browser) actions(source object) error {
+	if b.native != nil {
+		b.native.inputAt = time.Now().UnixMilli()
+	}
 	return b.call("input.performActions", object{"context": b.tab, "actions": []object{source}}, nil)
 }
 

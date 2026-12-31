@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.6.4"
+const appVersion = "0.6.5"
 
 type appInfo struct {
 	Version string `json:"version"`
@@ -105,6 +105,7 @@ type nativeReply struct {
 type integration struct {
 	conn     *net.UnixConn
 	id       int
+	inputAt  int64
 	events   chan update
 	progress chan struct{}
 	replies  chan nativeReply
@@ -196,6 +197,9 @@ func (n *integration) call(ctx context.Context, cmd command) (nativeReply, error
 	// Forward only editor fields and handles required by the selected action.
 	req := object{"id": n.id, "op": cmd.Op}
 	switch cmd.Op {
+	case "linkActivated":
+		req["value"] = cmd.Value
+		req["since"] = n.inputAt
 	case "find", "endFind", "zoom", "identity", "tracking", "resetPermissions", "saveDestination", "moveDownload",
 		"bookmarks", "addFolder", "addBookmark", "editFolder", "removeFolder", "moveBookmark", "removeBookmark", "editBookmark":
 		if len(cmd.Value) > 512 || cmd.Delta < -1 || cmd.Delta > 1000000 {

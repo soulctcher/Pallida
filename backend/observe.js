@@ -5,9 +5,22 @@
   let opening = false
   if (self === top) addEventListener("click", event => {
     if (!event.isTrusted || event.button !== 0 || document.hidden) return
-    const anchor = event.composedPath().find(node => node.matches?.("a[href],area[href],[role=link]"))
-    if (!anchor || anchor.hasAttribute("download") || anchor.isContentEditable) return
-    if (anchor.hasAttribute("href")) {
+    const path = event.composedPath()
+    const anchor = path.find(node => node.matches?.("a[href],area[href],[role=link]"))
+    if (anchor?.hasAttribute("download") || event.target.isContentEditable) return
+    if (!anchor) {
+      // Cover art and the title link are often siblings. An overlay can
+      // receive the click instead of the image behind it.
+      if (path.some(e => e.matches?.("input,textarea,label,select,summary"))) return
+      const control = path.find(e => e.matches?.("button,[role=button]"))
+      const card = path.find(e => e.matches?.("article,[role=article],li,[role=listitem]"))
+      const media = "img,picture,[role=img]"
+      const picture = path.some(e => e.matches?.(media)) || control?.querySelector(media)
+      if (!picture && (control || !card?.querySelector("a[href],[role=link]"))) return
+      if (!control && !path.some(e => e.matches?.("[tabindex]")) &&
+          getComputedStyle(event.target).cursor !== "pointer" &&
+          !(card && (picture || event.target.parentElement?.querySelector(media)))) return
+    } else if (anchor.hasAttribute("href")) {
       const href = anchor.getAttribute("href")?.trim()
       if (!href || !URL.canParse(href, anchor.baseURI)) return
       const url = new URL(href, anchor.baseURI)
