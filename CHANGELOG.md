@@ -1,5 +1,10 @@
 # Pallida changes
 
+## 0.6.4
+
+- The address bar darkens when you follow a link, including links that update the current page. It returns to normal when the new content appears.
+- Full Screen shows a compact loading notice at the top. Tap × to stop a page load without leaving Full Screen.
+
 ## 0.6.3
 
 - Use the tablet’s system fonts to display more languages, including Chinese, Japanese, Korean, Hindi and Thai. Coverage depends on the firmware.

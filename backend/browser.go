@@ -34,11 +34,22 @@ type response struct {
 	Method string          `json:"method"`
 	Result json.RawMessage `json:"result"`
 	Error  string          `json:"error"`
+	Params struct {
+		Channel string
+		Source  struct{ Context string }
+		Data    struct{ Value bool }
+	} `json:"params"`
+}
+type linkSignal struct {
+	context string
+	opening bool
 }
 type browser struct {
 	ctx                             context.Context
 	ws                              *websocket.Conn
 	changed                         chan struct{}
+	links                           chan linkSignal
+	onLink                          func(bool)
 	interrupt                       <-chan struct{}
 	zoom                            int
 	firstDocument                   chan struct{}
@@ -144,6 +155,7 @@ func startBrowser(ctx context.Context, profile string) (*browser, func(), error)
 			}
 			b = &browser{ctx: ctx, ws: ws, changed: make(chan struct{}, 1), firstDocument: make(chan struct{}, 1), responses: make(chan response, 2)}
 			b.downloads = downloads
+			b.links = make(chan linkSignal, 4)
 			ws.SetReadLimit(96 << 20)
 			go b.read()
 			if ln != nil {
@@ -165,6 +177,13 @@ func (b *browser) read() {
 			return
 		}
 		if msg.Method != "" {
+			if msg.Method == "script.message" && msg.Params.Channel == "link" {
+				select {
+				case b.links <- linkSignal{msg.Params.Source.Context, msg.Params.Data.Value}:
+				default: // Never block command replies on advisory feedback.
+				}
+				continue
+			}
 			if msg.Method == "browsingContext.domContentLoaded" {
 				select {
 				case b.firstDocument <- struct{}{}:
@@ -182,6 +201,14 @@ func (b *browser) read() {
 		case <-b.ctx.Done():
 			return
 		}
+	}
+}
+
+// The reader also sees messages from background tabs. Only the engine
+// goroutine can check the selected tab and send an update to the UI.
+func (b *browser) linkFeedback(s linkSignal) {
+	if b.onLink != nil && s.context == b.tab {
+		b.onLink(s.opening)
 	}
 }
 
@@ -213,6 +240,9 @@ func (b *browser) call(method string, p object, out any) error {
 	stopped := false
 	for {
 		select {
+		case signal := <-b.links:
+			// A site's click handler can delay the input command's reply.
+			b.linkFeedback(signal)
 		case <-interrupt:
 			// A tab switch can invalidate Stop. Always drain the outstanding
 			// reply before reporting that error or starting another command.
@@ -286,7 +316,10 @@ func (b *browser) init() error {
 	if err := b.call("session.subscribe", object{"events": []string{"script.message", "browsingContext.load", "browsingContext.domContentLoaded", "browsingContext.contextCreated", "browsingContext.contextDestroyed", "browsingContext.navigationFailed"}}, nil); err != nil {
 		return err
 	}
-	return b.call("script.addPreloadScript", object{"functionDeclaration": observer, "sandbox": "pallida", "arguments": []object{{"type": "channel", "value": object{"channel": "paint"}}}}, nil)
+	return b.call("script.addPreloadScript", object{"functionDeclaration": observer, "sandbox": "pallida", "arguments": []object{
+		{"type": "channel", "value": object{"channel": "paint"}},
+		{"type": "channel", "value": object{"channel": "link"}},
+	}}, nil)
 }
 
 type tabInfo struct {

@@ -232,6 +232,13 @@ func runEngine(parent context.Context, home string) {
 		return
 	}
 	b.interrupt = interrupt
+	b.onLink = func(opening bool) {
+		if opening {
+			send(update{Status: "opening"})
+		} else {
+			send(update{Status: "linkUpdated"})
+		}
+	}
 	send(update{Status: "loading", Loading: true})
 	if err = b.apply(first, home); err != nil {
 		fatal("Could not open the home page. Check your connection and reopen Pallida.")
@@ -287,6 +294,8 @@ func runEngine(parent context.Context, home string) {
 		case <-loadCheck:
 			loadCheck = nil
 			schedule(0)
+		case signal := <-b.links:
+			b.linkFeedback(signal)
 		case <-progress:
 			// Re-read the selected tab after redirects and tab switches. A
 			// queued event may already refer to a previous navigation.

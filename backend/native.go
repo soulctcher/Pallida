@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const appVersion = "0.6.3"
+const appVersion = "0.6.4"
 
 type appInfo struct {
 	Version string `json:"version"`

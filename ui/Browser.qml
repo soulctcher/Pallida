@@ -13,6 +13,16 @@ Rectangle {
     property string status: starting
     readonly property string loadingText: "Loading page…"
     readonly property bool loading: status === loadingText
+    readonly property bool pageBusy: loading || openingLink.running
+    readonly property string navigationText: openingLink.running && !loading ? "Opening link…" : status || site
+    // A site may handle a link itself or cancel it. Acknowledging the click
+    // must not enable Stop or keep the toolbar busy indefinitely.
+    Timer {
+        id: openingLink
+        interval: 5500
+        property bool contentChanged: false
+    }
+    onLoadingChanged: if (loading) openingLink.stop()
     property bool awaitingNavigation: false
     property bool stopOnStart: false
     // Give the toolbar a paint before asking the browser to navigate.
@@ -206,6 +216,18 @@ Rectangle {
             return
         }
         connected = true
+        if (r.status==="opening") {
+            if (!loading && !fatal && !editingAddress && !panels.visible) {
+                openingLink.contentChanged=false
+                openingLink.restart()
+            }
+            return
+        }
+        if (r.status==="linkUpdated") {
+            openingLink.contentChanged=true
+            return
+        }
+        if (r.error) openingLink.stop()
         if (r.status==="find" || r.status==="endFind") { if(finding && r.matches) finder.results(r.matches); return }
         if (r.status==="zoom") {if(r.zoom)zoom=r.zoom; return}
         if (r.status==="copied") { panels.busy=false;panels.close();copyText(r.copy);return }
@@ -229,6 +251,11 @@ Rectangle {
         if (r.status==="bar") { favorites=r.list?.items||[]; return }
         if (["bookmark","removeBookmark","editBookmark","addBookmark","addFolder","editFolder","removeFolder","moveBookmark"].includes(r.status)) refreshBookmarks()
         if (r.status==="page") {
+            // An unchanged frame or a route change alone can arrive while
+            // the old content is still visible. Wait for the content paint.
+            if (openingLink.running && (openingLink.contentChanged || r.loading || r.editing ||
+                    activeTab!==(r.active||"") || documentKey!==(r.document||"")))
+                openingLink.stop()
             if (documentKey && documentKey!==r.document) hideFind()
             documentKey=r.document||""
             security=r.security||""
@@ -288,6 +315,7 @@ Rectangle {
         fieldFocused = !!r.editing
     }
     function edit() {
+        openingLink.stop()
         panels.close()
         editingAddress = true
         hideFind()
@@ -518,6 +546,7 @@ Rectangle {
             holdMenu: !root.reading && !root.editingAddress
             onGesture: (start, end, heldDown) => {
                 if (root.editingAddress) { root.endEdit(false); return }
+                openingLink.stop()
                 root.forceActiveFocus()
                 const dx = end.x - start.x, dy = end.y - start.y
                 if (Math.max(Math.abs(dx), Math.abs(dy)) < 14 * root.u) {
@@ -536,6 +565,37 @@ Rectangle {
                 target: null
                 enabled: !root.palmBlocked && !panels.visible
                 onWheel: wheel => root.request({op:"scroll",x:wheel.x/page.width,y:wheel.y/page.height,delta:-wheel.angleDelta.y})
+            }
+        }
+        Rectangle {
+            id: fullScreenLoad
+            visible: root.reading && root.pageBusy && !panels.visible
+            anchors.top:parent.top; anchors.topMargin:12*root.u
+            anchors.horizontalCenter:parent.horizontalCenter
+            width: 202*root.u
+            height: 48*root.u
+            radius: 6*root.u
+            color: "#202020"
+            border.color: "white"; border.width: Math.max(1,root.u)
+            PenInput {
+                anchors.fill:parent; guard:root
+                onGesture: (s,e,held) => { if (held) root.setReading(false) }
+            }
+            Tool {
+                icon:root.loading ? "stop" : "loading"
+                title:root.loading ? "Stop" : "Opening link"
+                width:44*root.u; height:parent.height-4*root.u
+                anchors.verticalCenter:parent.verticalCenter
+                anchors.left:parent.left; anchors.leftMargin:2*root.u
+                selected:true; enabled:root.loading; opacity:1
+                onTapped:root.stopLoading()
+            }
+            Text {
+                x:46*root.u; width:parent.width-x-6*root.u
+                anchors.verticalCenter:parent.verticalCenter
+                text:root.navigationText; textFormat:Text.PlainText
+                font.family:"Noto Sans"; font.pixelSize:17*root.u
+                font.weight:Font.DemiBold; color:"white"
             }
         }
         Rectangle {

@@ -100,23 +100,25 @@ Item {
         id:addressField
         Rectangle {
             radius:6*nav.unit
-            color:siteHit.pressed?"#ccccca":"#e7e7e3"
+            color:nav.shell.pageBusy ? "#202020" : siteHit.pressed?"#ccccca":"#e7e7e3"
             Tool {
                 id:lock
                 readonly property bool inlineStop: nav.shell.loading && !nav.controls.includes("reload")
-                visible:nav.shell.loading || (!!nav.shell.security && !nav.shell.status && nav.shell.ready)
-                enabled:!nav.shell.fatal && (!nav.shell.loading || inlineStop)
+                visible:nav.shell.pageBusy || (!!nav.shell.security && !nav.shell.status && nav.shell.ready)
+                enabled:!nav.shell.fatal && (!nav.shell.pageBusy || inlineStop)
+                selected:nav.shell.pageBusy
                 opacity:1
                 width:visible ? 44*nav.unit : 0; height:parent.height
-                title:nav.shell.loading ? (inlineStop?"Stop":"Loading") : nav.shell.security==="secure"?"Connection secure":"Connection not secure"
-                icon:nav.shell.loading ? (inlineStop?"stop":"loading") : nav.shell.security
+                title:nav.shell.pageBusy ? (inlineStop?"Stop":"Loading") : nav.shell.security==="secure"?"Connection secure":"Connection not secure"
+                icon:nav.shell.pageBusy ? (inlineStop?"stop":"loading") : nav.shell.security
                 onTapped:if(inlineStop)nav.shell.stopLoading();else nav.panes.load("identity",nav.shell.documentKey)
             }
             Text {
-                anchors.fill:parent; anchors.leftMargin:lock.width+(lock.visible?0:10*nav.unit); anchors.rightMargin:46*nav.unit
-                font.family:"Noto Sans"; font.pixelSize:17*nav.unit; font.weight:Font.Medium
+                anchors.fill:parent; anchors.leftMargin:lock.width+(lock.visible?0:10*nav.unit); anchors.rightMargin:starButton.width+6*nav.unit
+                font.family:"Noto Sans"; font.pixelSize:17*nav.unit; font.weight:nav.shell.pageBusy?Font.DemiBold:Font.Medium
+                color:nav.shell.pageBusy?"white":"#171717"
                 textFormat:Text.PlainText
-                text:nav.shell.status || nav.shell.site
+                text:nav.shell.navigationText
                 elide:Text.ElideMiddle; verticalAlignment:Text.AlignVCenter
             }
             PenInput {
@@ -129,7 +131,8 @@ Item {
                 id:starButton
                 title:nav.shell.star?"Edit bookmark":"Bookmark this page"
                 icon:nav.shell.star?"starred":"star"; anchors.right:parent.right
-                width:44*nav.unit; height:parent.height
+                visible:!nav.shell.pageBusy
+                width:visible?44*nav.unit:0; height:parent.height
                 enabled:nav.shell.ready&&!nav.shell.fatal&&nav.shell.address.startsWith("https://")
                 onTapped:nav.panes.bookmark()
             }
