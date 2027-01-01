@@ -197,6 +197,8 @@ func (n *integration) call(ctx context.Context, cmd command) (nativeReply, error
 	// Forward only editor fields and handles required by the selected action.
 	req := object{"id": n.id, "op": cmd.Op}
 	switch cmd.Op {
+	case "viewport":
+		req["value"], req["width"], req["height"] = cmd.Value, cmd.W, cmd.H
 	case "fetchPDF":
 		// Only the engine supplies these, from the held link and a fresh
 		// private staging directory. There is no UI-supplied path.

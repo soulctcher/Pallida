@@ -47,18 +47,19 @@ type fields struct {
 	Secret    string `json:"secret,omitempty"`
 }
 type command struct {
-	Developer bool    `json:"developer,omitempty"`
-	Serial    int     `json:"serial,omitempty"`
-	Full      bool    `json:"full,omitempty"`
-	Fields    *fields `json:"fields,omitempty"`
-	Op        string  `json:"op"`
-	Value     string  `json:"value,omitempty"`
-	W         int     `json:"w,omitempty"`
-	H         int     `json:"h,omitempty"`
-	Scale     float64 `json:"scale,omitempty"`
-	X         float64 `json:"x,omitempty"`
-	Y         float64 `json:"y,omitempty"`
-	Delta     int     `json:"delta,omitempty"`
+	Developer   bool    `json:"developer,omitempty"`
+	JPEGQuality int     `json:"jpegQuality,omitempty"`
+	Serial      int     `json:"serial,omitempty"`
+	Full        bool    `json:"full,omitempty"`
+	Fields      *fields `json:"fields,omitempty"`
+	Op          string  `json:"op"`
+	Value       string  `json:"value,omitempty"`
+	W           int     `json:"w,omitempty"`
+	H           int     `json:"h,omitempty"`
+	Scale       float64 `json:"scale,omitempty"`
+	X           float64 `json:"x,omitempty"`
+	Y           float64 `json:"y,omitempty"`
+	Delta       int     `json:"delta,omitempty"`
 }
 type update struct {
 	captureMS int64
@@ -317,6 +318,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				}
 				started = true
 				control.Developer = options.Developer
+				control.JPEGQuality = options.JPEGQuality
 				packet, _ = json.Marshal(control)
 				// Start the browser before resolving a custom folder. A large
 				// document library should not delay browser initialization.
@@ -331,7 +333,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					return err
 				}
 				continue
-			case "setHome":
+			case "setHome", "displayOptions":
 				continue
 			case "suggest":
 				control.Fields = &fields{History: options.SuggestHistory && !privateFrames, Bookmarks: options.SuggestBookmarks}
@@ -388,7 +390,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					return err
 				}
 				continue
-			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay":
+			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality":
 				next := options
 				if options.Developer && control.Op == "setDisplay" && control.Fields != nil &&
 					control.Fields.Name == "developer" && control.Value == "off" && log.clear() != nil {
@@ -409,8 +411,8 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				}
 				msg := next.save(disk, control)
 				if msg.Error == "" {
-					if next.Developer != options.Developer {
-						mode, _ := json.Marshal(command{Op: "timingMode", Developer: next.Developer})
+					if next.Developer != options.Developer || next.JPEGQuality != options.JPEGQuality {
+						mode, _ := json.Marshal(command{Op: "displayOptions", Developer: next.Developer, JPEGQuality: next.JPEGQuality})
 						if _, err := in.Write(append(mode, '\n')); err != nil {
 							return err
 						}

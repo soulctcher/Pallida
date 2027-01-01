@@ -53,6 +53,8 @@ type browser struct {
 	onLink                          func(bool)
 	interrupt                       <-chan struct{}
 	zoom                            int
+	rasterZoom                      int
+	jpegQuality                     int
 	firstDocument                   chan struct{}
 	responses                       chan response
 	id                              int
@@ -100,6 +102,9 @@ func startBrowser(ctx context.Context, profile string) (*browser, func(), error)
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), "MOZ_HEADLESS=1", "MOZ_CRASHREPORTER_DISABLE=1", "MOZ_ENABLE_WAYLAND=0", "GSETTINGS_BACKEND=memory", "PULSE_SERVER=unix:/nonexistent", "NO_AT_BRIDGE=1")
+	// A virtual viewport can paint past the headless screen, but Gecko
+	// clips trusted pointer events at the real window's content edge.
+	cmd.Env = append(cmd.Env, "MOZ_HEADLESS_HEIGHT=1280")
 	var ln *net.UnixListener
 	if bundled {
 		l, remove, err := startIntegration()
@@ -377,11 +382,45 @@ func (b *browser) viewport(w, h int, dpr float64) error {
 	if w < 250 || w > 2160 || h < 100 || h > 2160 || dpr < 0.5 || dpr > 4 || float64(w*h)*dpr*dpr > 4100000 {
 		return browserError("invalid viewport")
 	}
-	err := b.call("browsingContext.setViewport", object{"context": b.tab, "viewport": object{"width": w, "height": h}, "devicePixelRatio": dpr}, nil)
+	params := object{"context": b.tab}
+	if b.native != nil {
+		// With site zoom, BiDi waits for the unzoomed width to equal the
+		// zoomed innerWidth. Size the browser element in chrome instead.
+		r, err := b.native.call(b.ctx, command{Op: "viewport", Value: b.tab, W: w, H: h})
+		if err != nil {
+			return err
+		}
+		b.zoom = r.Zoom
+	} else {
+		params["viewport"] = object{"width": w, "height": h}
+	}
+	params["devicePixelRatio"] = zoomRatio(dpr, b.zoom)
+	err := b.call("browsingContext.setViewport", params, nil)
 	if err == nil {
 		b.width = w
 		b.height = h
 		b.scale = dpr
+		b.rasterZoom = b.zoom
+	}
+	return err
+}
+
+// Site zoom changes the CSS viewport inversely. Match the screenshot
+// density to it so the display still receives the same number of pixels.
+func zoomRatio(scale float64, zoom int) float64 {
+	if zoom <= 0 {
+		return scale
+	}
+	return scale * float64(zoom) / 100
+}
+
+func (b *browser) syncRasterZoom() error {
+	if b.width == 0 || b.zoom <= 0 || b.zoom == b.rasterZoom {
+		return nil
+	}
+	err := b.call("browsingContext.setViewport", object{"context": b.tab, "devicePixelRatio": zoomRatio(b.scale, b.zoom)}, nil)
+	if err == nil {
+		b.rasterZoom = b.zoom
 	}
 	return err
 }

@@ -75,12 +75,14 @@ Tap the fox ten times in **About Pallida** to enable developer mode. Open **Sett
 
 Pallida usually spaces captures at least 350 ms apart, measured from the end of one capture to the start of the next. The browser continues working during that gap. A capture with no visual change does not move the end time. After loading, Pallida waits for 900 ms without a changed frame, up to three seconds or until you interact. This waiting time is excluded. Qt reports when it queues the frame for display. The tablet does not report when the ink finishes refreshing. An asterisk (*) means only the time until the image was ready was available.
 
+Use **Developer Options → JPEG quality** to change how Pallida compresses the whole page for display, including text. **Automatic** uses 93% quality at 100% zoom or below and 100% quality when zoomed in. Choose **50%**, **75%**, **93%** or **100%** to keep one quality at every zoom level. The current page redraws without reloading. Lower values make smaller frames and can blur fine detail. Even 100% JPEG can lose some detail.
+
 Open either log from **Developer Options**.
 
-- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **Capture** is the time spent obtaining the JPEG from the browser. Compare repeated visits to the same page in the same view, with similar network and cache conditions.
+- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **JPEG** shows the quality used for each page. **Capture** is the time spent obtaining the JPEG from the browser. To compare settings, reload the same page several times at each quality with the same zoom and view.
 - **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
 
-The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs and turn all three timers off.
+The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs, turn all three timers off and restore **Automatic** JPEG quality.
 
 ## Tabs, private browsing and history
 

@@ -35,6 +35,7 @@ Rectangle {
         ["Page load time","history","First request to last page data","showLoad"],
         ["Render time","full","First paint to final frame submission","showRender"],
         ["Total time","history","First request to final frame submission","showTotal"],
+        ["JPEG quality","options","Compression of page images","jpegQuality"],
         ["Page timings","statusBar","Last 40 regular loads on this device","timings"],
         ["Session log","book","Browser events since launch","events"]
     ] : []
@@ -68,6 +69,10 @@ Rectangle {
         else if(action==="bar")panes.load("setBar",shell.options.bar?"off":"on")
         else if(action==="statusBar")panes.toggleDisplay(action)
         else if(["showLoad","showRender","showTotal"].includes(action))select("developer")
+        else if(action==="jpegQuality" && shell.options.developer){
+            panes.section="developer"
+            panes.open("jpegQuality")
+        }
         else if(action==="timings"||action==="events")panes.openLog(action)
         else if(action==="folders")panes.load("folders")
         else if(action==="cookies"||action==="clear"){panes.section="privacy";panes.clearParent="settings";panes.open(action)}
@@ -216,15 +221,19 @@ Rectangle {
                     required property var modelData
                     readonly property string op:modelData[3]
                     readonly property bool toggle:op.startsWith("show")
-                    height:62*prefs.u
-                    label:modelData[0];symbol:modelData[1];caption:modelData[2]
-                    value:toggle?(prefs.shell.options[op]?"On":"Off"):"›"
+                    readonly property bool quality:op==="jpegQuality"
+                    readonly property string submenu:quality?op:""
+                    height:53*prefs.u
+                    label:modelData[0];symbol:modelData[1]
+                    caption:quality?(prefs.shell.options.jpegQuality?"Fixed at every zoom level":"93% normally, 100% zoomed in"):modelData[2]
+                    value:toggle?(prefs.shell.options[op]?"On":"Off"):quality?
+                        (prefs.shell.options.jpegQuality?prefs.shell.options.jpegQuality+"%":"Auto")+"  ›":"›"
                     onClicked:if(toggle)prefs.panes.toggleDisplay(op);else prefs.invoke(op)
                 }
             }
             Label {
                 width:prefs.inner;wrapMode:Text.Wrap;topPadding:10*prefs.u;font.pixelSize:14*prefs.u
-                text:"Timers appear only in the status bar. Logs omit addresses and private tabs. Turning off developer mode clears both logs."
+                text:"Logs omit addresses and private tabs. Turning off developer mode clears logs and resets these options."
             }
         }
         Column {

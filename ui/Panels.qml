@@ -291,7 +291,7 @@ Item {
         case "pickFolder":return "editor"
         case "destination":return chooseFrom==="prompt"?"downloads":chooseFrom||"settings"
         case "newDestination":return "destination"
-        case "engines":case "home":case "cookies":case "clear":return "settings"
+        case "engines":case "home":case "cookies":case "clear":case "jpegQuality":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
         case "passwords":return settingsPasswords?"settings":""
         case "customize":return customizeParent
@@ -502,7 +502,7 @@ Item {
         if (r.options) {
             busy=false
             if (!shell.options.developer && section==="developer") section="general"
-            if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||r.status==="saveSearch" && mode==="engines") {
+            if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||r.status==="setJPEGQuality"||r.status==="saveSearch" && mode==="engines") {
                 const destination=goBack()
                 if (destination) open(destination)
                 else close()
@@ -608,6 +608,7 @@ Item {
                     case "more": return more
                     case "context":return contextMenu
                     case "linkedPDF":return linkedPDF
+                    case "jpegQuality":return jpegQuality
                     case "markMenu":return markMenu
                     case "historyMenu":return historyMenu
                     case "tabMenu":return tabMenu
@@ -1572,6 +1573,31 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                 }
             }
             ResultPager {op:"folders"}
+        }
+    }
+    Component {
+        id:jpegQuality
+        Column {
+            Heading {title:"JPEG quality";backButton:true}
+            Rule {}
+            Caption {
+                topPadding:9*panes.u;bottomPadding:9*panes.u
+                text:"Automatic uses 93% quality at normal zoom or below and 100% when you zoom in. A fixed choice applies at every zoom level."
+            }
+            Repeater {
+                model:[0,50,75,93,100]
+                Entry {
+                    required property int modelData
+                    label:modelData?modelData+"%":"Automatic"
+                    tail:modelData===(panes.shell.options.jpegQuality||0)?"Selected":""
+                    onClicked:panes.load("setJPEGQuality","",modelData)
+                }
+            }
+            Rule {}
+            Caption {
+                topPadding:9*panes.u
+                text:"Lower quality sends smaller page images and can blur fine detail. The page redraws without reloading."
+            }
         }
     }
     Component {

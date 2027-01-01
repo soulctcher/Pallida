@@ -49,7 +49,7 @@ Rectangle {
         Label {
             width:parent.width;wrapMode:Text.Wrap;color:"#484842"
             text:view.timing?
-                "Times in ms. Load ends with the last page data. Render runs from first paint to the last frame sent to the display. Total starts at the first request. Capture is the JPEG step. Ink refresh is excluded.":
+                "Times in ms. Load ends with the last page data. Render runs from first paint to the last frame sent to the display. Total starts at the first request. Capture is the time to get the frame at the JPEG quality shown. Ink refresh is excluded.":
                 "Time since Pallida opened. Only the last 60 events are kept, until you quit. Private pages and addresses are excluded."
         }
         Label {
@@ -77,8 +77,8 @@ Rectangle {
                 (row ? [row.version,row.route?"In-page":"Page",row.full?"Full":"Normal",
                        (row.loadFallback?"~":"")+row.load,
                        row.render==null?"—":row.render+(row.readyOnly?"*":""),
-                       row.total+(row.readyOnly?"*":""),row.capture] :
-                       ["Version","Type","View","Load","Render","Total","Capture"]) :
+                       row.total+(row.readyOnly?"*":""),row.capture,row.jpegQuality?row.jpegQuality+"%":"—"] :
+                       ["Version","Type","View","Load","Render","Total","Capture","JPEG"]) :
                 (row ? [(row.ms/1000).toFixed(2)+" s",row.label] : ["Elapsed","Event"])
             width:table.width;height:48*view.u;color:row?"transparent":"#e8e8e3"
             Row {
@@ -89,9 +89,10 @@ Rectangle {
                         required property var modelData
                         required property int index
                         text:String(modelData)
+                        font.pixelSize:(view.timing?15:16)*view.u
                         height:line.height
                         width:view.timing?line.width/line.cells.length:index===0?line.width*.24:line.width*.76
-                        leftPadding:6*view.u;rightPadding:6*view.u
+                        leftPadding:4*view.u;rightPadding:4*view.u
                         horizontalAlignment:view.timing && index>=3 ? Text.AlignRight : Text.AlignLeft
                         font.weight:line.row?Font.Normal:Font.DemiBold
                     }

@@ -124,7 +124,7 @@ Rectangle {
             // A user action ends the observation. Do not count a subsequent
             // scroll, resize or zoom as part of the page's render time.
             if (["tap","scroll","key","size","zoom","paint","timingLog","go","visit",
-                 "home","search","reload","back","forward","setDisplay"].includes(cmd.op)) bar.finish()
+                 "home","search","reload","back","forward","setDisplay","setJPEGQuality"].includes(cmd.op)) bar.finish()
         }
     }
     // Only a swap that follows this frame's Qt Quick synchronization counts.

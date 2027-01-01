@@ -50,7 +50,13 @@
         }
       }
     }
-    function watchWindow(w) { w.gBrowser.addTabsProgressListener(progressListener) }
+    function watchWindow(w) {
+      // Allow 960 CSS pixels on either axis plus the hidden browser chrome.
+      // Restored profiles and new private windows can start smaller.
+      if (w.outerWidth < 1024 || w.outerHeight < 1152)
+        w.resizeTo(Math.max(1024,w.outerWidth),Math.max(1152,w.outerHeight))
+      w.gBrowser.addTabsProgressListener(progressListener)
+    }
     for (const w of windows()) watchWindow(w)
     Services.obs.addObserver(watchWindow,"browser-delayed-startup-finished")
 
@@ -163,6 +169,15 @@
         data.fingerprint = cert.sha256Fingerprint || ""
       }
       return {identity:data,...await settings({op:"settings"})}
+    }
+
+    function sizeViewport({value,width,height}) {
+      const b = current()
+      if (value !== NavigableManager.getIdForBrowser(b)) return {error:"changed"}
+      b.style.width = width + "px"
+      b.style.height = height + "px"
+      b.ownerDocument.synchronouslyUpdateRemoteBrowserDimensions(true)
+      return {zoom:Math.round(100*(b.fullZoom || 1))}
     }
 
     async function setZoom({delta}) {

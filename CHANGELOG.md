@@ -2,6 +2,8 @@
 
 ## 0.7.2
 
+- Links and controls near the bottom of the page now respond to taps, including in Full Screen and after changing zoom.
+- Zooming in keeps the full frame resolution and automatically raises JPEG quality from 93% to 100%. In **Developer Options**, choose a fixed quality and compare it in **Page timings**.
 - Hold a PDF link and choose **Save PDF to My files…**. Confirm the folder to save the original document without opening the viewer or keeping a copy in Downloads.
 - Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page activity. Full Screen keeps the entire display for the page.
 - Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Enable Load, Render and Total individually or review local page timings and session events. All three timers start off.

@@ -18,6 +18,7 @@ type pageTiming struct {
 	Drawn        int64 `json:"drawn,omitempty"`
 	Since        int64 `json:"since,omitempty"`
 	Capture      int64 `json:"capture"`
+	JPEGQuality  int   `json:"jpegQuality,omitempty"`
 	Route        bool  `json:"route"`
 	LoadFallback bool  `json:"loadFallback,omitempty"`
 }
@@ -30,6 +31,7 @@ type timingRecord struct {
 	Render       *int64 `json:"render"`
 	Total        int64  `json:"total"`
 	Capture      int64  `json:"capture"`
+	JPEGQuality  int    `json:"jpegQuality,omitempty"`
 	LoadFallback bool   `json:"loadFallback,omitempty"`
 	Full         bool   `json:"full"`
 	Route        bool   `json:"route"`
@@ -96,7 +98,7 @@ func (l *timingLog) record(cmd command) error {
 	}
 	l.last = t.Serial
 	l.frame = nil
-	r := timingRecord{Version: appVersion, Load: load, Total: total, Capture: t.Capture,
+	r := timingRecord{Version: appVersion, Load: load, Total: total, Capture: t.Capture, JPEGQuality: t.JPEGQuality,
 		Route: t.Route, Full: cmd.Full, ReadyOnly: cmd.Value == "ready", LoadFallback: t.LoadFallback}
 	if t.Drawn > 0 && t.Drawn <= t.Started+total {
 		elapsed := t.Started + total - t.Drawn

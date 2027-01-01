@@ -27,6 +27,7 @@ type preferences struct {
 	ShowLoad         bool   `json:"showLoad"`
 	ShowRender       bool   `json:"showRender"`
 	ShowTotal        bool   `json:"showTotal"`
+	JPEGQuality      int    `json:"jpegQuality"`
 	Folder           string `json:"folder"`
 	FolderName       string `json:"folderName,omitempty"`
 }
@@ -93,6 +94,16 @@ func validLayout(layout string) bool {
 	}
 	return seen["address"]
 }
+
+// Zero selects the automatic zoom-dependent quality.
+func validJPEGQuality(q int) bool {
+	switch q {
+	case 0, 50, 75, 93, 100:
+		return true
+	}
+	return false
+}
+
 func loadPreferences(dir, home string) preferences {
 	// Older interface files have no address bar preferences.
 	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true}
@@ -107,6 +118,9 @@ func loadPreferences(dir, home string) preferences {
 	}
 	if !validLayout(pref.Layout) {
 		pref.Layout = defaultLayout
+	}
+	if !pref.Developer || !validJPEGQuality(pref.JPEGQuality) {
+		pref.JPEGQuality = 0
 	}
 	if engines[pref.Search] == "" {
 		pref.Search = "Google"
@@ -147,6 +161,11 @@ func (p *preferences) save(dir string, cmd command) update {
 		err = atomicFile(filepath.Join(dir, "home"), []byte(next.Home+"\n"))
 	} else {
 		switch cmd.Op {
+		case "setJPEGQuality":
+			if !next.Developer || !validJPEGQuality(cmd.Delta) {
+				return update{Error: "Choose a JPEG quality in Developer Options."}
+			}
+			next.JPEGQuality = cmd.Delta
 		case "setDisplay":
 			if cmd.Fields == nil || (cmd.Value != "on" && cmd.Value != "off") {
 				return update{Error: "Choose a display setting."}
@@ -159,6 +178,7 @@ func (p *preferences) save(dir string, cmd command) update {
 				next.Developer = on
 				if !on {
 					next.ShowLoad, next.ShowRender, next.ShowTotal = false, false, false
+					next.JPEGQuality = 0
 				}
 			case next.Developer && cmd.Fields.Name == "showLoad":
 				next.ShowLoad = on

@@ -36,6 +36,16 @@ func displayURL(raw string) (string, string) {
 	}
 	return site, u.String()
 }
+func (b *browser) frameQuality() int {
+	if b.jpegQuality != 0 {
+		return b.jpegQuality
+	}
+	if b.zoom > 100 {
+		return 100
+	}
+	return 93
+}
+
 func (b *browser) capture() (update, error) {
 	var msg update
 	tabs, err := b.current()
@@ -43,6 +53,10 @@ func (b *browser) capture() (update, error) {
 		return msg, err
 	}
 	if err := b.describeTabs(tabs, &msg); err != nil {
+		return msg, err
+	}
+	// The browser can also restore a site's saved zoom during navigation.
+	if err := b.syncRasterZoom(); err != nil {
 		return msg, err
 	}
 	if b.measureSince == 0 || msg.Timing != nil && msg.Timing.Started < b.measureSince {
@@ -96,8 +110,9 @@ func (b *browser) capture() (update, error) {
 		msg.Editing, msg.Reader = flags.Editing, flags.Reader
 	}
 	var shot struct{ Data string }
+	quality := b.frameQuality()
 	before := time.Now()
-	err = b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": 0.93}}, &shot)
+	err = b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(quality) / 100}}, &shot)
 	if err != nil {
 		return msg, err
 	}
@@ -119,6 +134,7 @@ func (b *browser) capture() (update, error) {
 	}
 	if t := msg.Timing; t != nil {
 		t.Capture = msg.captureMS
+		t.JPEGQuality = quality
 		now := time.Now().UnixMilli()
 		if flags.Received >= t.Started && flags.Received <= now {
 			t.Loaded = flags.Received
@@ -276,6 +292,7 @@ func runEngine(parent context.Context, home string) {
 	b.interrupt = interrupt
 	if first.Developer {
 		b.measureSince = time.Now().UnixMilli()
+		b.jpegQuality = first.JPEGQuality
 	}
 	b.onLink = func(opening bool) {
 		if opening {
@@ -366,10 +383,16 @@ func runEngine(parent context.Context, home string) {
 				previous = ""
 			}
 			switch cmd.Op {
-			case "timingMode":
-				b.measureSince = 0
-				if cmd.Developer {
+			case "displayOptions":
+				if !cmd.Developer {
+					b.measureSince = 0
+				} else if b.measureSince == 0 {
 					b.measureSince = time.Now().UnixMilli()
+				}
+				if b.jpegQuality != cmd.JPEGQuality {
+					b.jpegQuality = cmd.JPEGQuality
+					// Recapture the current page without requesting it again.
+					schedule(0)
 				}
 				continue
 			case "suggest":
