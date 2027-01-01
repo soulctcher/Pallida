@@ -47,19 +47,21 @@ type fields struct {
 	Secret    string `json:"secret,omitempty"`
 }
 type command struct {
-	Developer   bool    `json:"developer,omitempty"`
-	JPEGQuality int     `json:"jpegQuality,omitempty"`
-	Serial      int     `json:"serial,omitempty"`
-	Full        bool    `json:"full,omitempty"`
-	Fields      *fields `json:"fields,omitempty"`
-	Op          string  `json:"op"`
-	Value       string  `json:"value,omitempty"`
-	W           int     `json:"w,omitempty"`
-	H           int     `json:"h,omitempty"`
-	Scale       float64 `json:"scale,omitempty"`
-	X           float64 `json:"x,omitempty"`
-	Y           float64 `json:"y,omitempty"`
-	Delta       int     `json:"delta,omitempty"`
+	Developer     bool    `json:"developer,omitempty"`
+	JPEGQuality   int     `json:"jpegQuality,omitempty"`
+	RenderPercent int     `json:"renderPercent,omitempty"`
+	Serial        int     `json:"serial,omitempty"`
+	Full          bool    `json:"full,omitempty"`
+	Fields        *fields `json:"fields,omitempty"`
+	Op            string  `json:"op"`
+	Value         string  `json:"value,omitempty"`
+	W             int     `json:"w,omitempty"`
+	H             int     `json:"h,omitempty"`
+	Scale         float64 `json:"scale,omitempty"`
+	X             float64 `json:"x,omitempty"`
+	Y             float64 `json:"y,omitempty"`
+	DX            float64 `json:"dx,omitempty"`
+	Delta         int     `json:"delta,omitempty"`
 }
 type update struct {
 	captureMS int64
@@ -73,6 +75,7 @@ type update struct {
 	Zoom      int               `json:"zoom,omitempty"`
 	Matches   *matchCount       `json:"matches,omitempty"`
 	Context   *pageContext      `json:"context,omitempty"`
+	Pan       *panBounds        `json:"pan,omitempty"`
 	Copy      string            `json:"copy,omitempty"`
 	Download  *record           `json:"download,omitempty"`
 	Options   *preferences      `json:"options,omitempty"`
@@ -390,7 +393,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					return err
 				}
 				continue
-			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality":
+			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality", "setRenderPercent":
 				next := options
 				if options.Developer && control.Op == "setDisplay" && control.Fields != nil &&
 					control.Fields.Name == "developer" && control.Value == "off" && log.clear() != nil {

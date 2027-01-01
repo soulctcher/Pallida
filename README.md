@@ -35,7 +35,8 @@ With XOVI and AppLoad installed, [download **Pallida-AppLoad.zip**](https://gith
 - **Use a finger or the Marker.** Pallida ignores touch while the pen is near the display. Move it away to scroll with a finger.
 - **Use the Type Folio.** Press **Ctrl+M** to open the menu, move with the arrow keys and press **Enter** to choose an item. **Esc** backs out.
 - **Stop a slow page.** The address bar shows an hourglass during loading. Tap the × in place of Reload to stop, then tap Reload to try again.
-- **See more of the page.** In the menu, tap the **Full Screen** icon beside **Zoom** for the full 1620 × 2160 portrait resolution. Hold still on the page for a second and lift to bring the toolbar back.
+- **Zoom and pan.** Spread two fingers to zoom in or pinch them together to zoom out. Swipe left or right to see the rest of a wide page or table.
+- **See more of the page.** In the menu, tap the **Full Screen** icon beside **Zoom** for the full 1620 × 2160 portrait resolution by default. Hold still on the page for a second and lift to bring the toolbar back.
 - **Find a passage.** Choose **Menu → Find in Page** to highlight matches. Use **Zoom** to resize text or tap the percentage to reset it.
 - **Check the connection.** Tap the shield beside the address for site information, certificate details and privacy controls.
 - **Keep a copy.** Choose **Menu → Save as PDF** and pick **Visible area** or **Whole page**. Find it under **My files → Pallida PDFs**.

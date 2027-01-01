@@ -156,11 +156,20 @@ Rectangle {
     }
     property int tabs: 1
     property int zoom: 100
+    readonly property var jpegChoices: [0,50,75,93,100]
+    readonly property var renderChoices: [0,33,50,75,100]
+    readonly property int jpegQuality: (options.developer && options.jpegQuality) || (zoom>100?100:93)
+    readonly property int renderPercent: (options.developer && options.renderPercent) || (reading?100:50)
     readonly property real density: Math.max(.8, Math.min(3.4, u))
     readonly property int pageWidth: Math.min(2160, Math.max(250, Math.round(page.width / density)))
     readonly property int pageHeight: Math.min(2160, Math.max(100, Math.round(page.height / density)))
     readonly property real resolution: Math.min(Math.sqrt(3980000 / (pageWidth * pageHeight)),
-                                               reading ? density : Math.max(1, density / 2))
+                                               Math.max(.5, density * renderPercent / 100))
+    function showDisplayMenu() {
+        if (!options.developer || panels.visible || panels.busy || !ready || fatal) return
+        if (editingAddress) endEdit(false)
+        panels.open("displayMenu")
+    }
 
     readonly property string defaultLayout: "back,forward,reload,home,address,keyboard"
     property var options: ({home:"",layout:defaultLayout,bar:false,folder:""})
@@ -192,7 +201,8 @@ Rectangle {
 
     function sizeRequest(op) {
         if (page.width > 0 && page.height > 0)
-            request({op:op, w:pageWidth, h:pageHeight, scale:resolution, value:keyboardOpen && !editingAddress && !finding && !panels.visible ? "input" : ""})
+            request({op:op, w:pageWidth, h:pageHeight, scale:resolution, renderPercent:renderPercent,
+                     value:keyboardOpen && !editingAddress && !finding && !panels.visible ? "input" : ""})
     }
     function action(op, value) {
         panels.close()
@@ -214,6 +224,12 @@ Rectangle {
         if (!fatal) submit({op:op, value:value || ""})
     }
     function receive(r) {
+        touch.frame(r)
+        if (r.status==="panBounds") {
+            if (r.revision===pageInput.sequence && pageInput.trackingPan) pageInput.range=r.pan||null
+            return
+        }
+        if (r.error || (r.status==="page" && panWait.running)) pageInput.clearDrag()
         if (typeof r.near === "boolean") {
             proximityAvailable = true
             if (penNear && !r.near) markContact()
@@ -267,6 +283,7 @@ Rectangle {
                 timings.note("Developer mode enabled")
             }
             if (r.status==="setBar") refreshBookmarks()
+            if (r.status==="setJPEGQuality" || r.status==="setRenderPercent") timings.result=null
             if (r.status==="options") return
         }
         if (r.status==="bar") { favorites=r.list?.items||[]; return }
@@ -597,6 +614,13 @@ Rectangle {
         Image {
             id: display
             anchors.fill: parent
+            transform: [
+                Scale {
+                    origin.x:touch.pivot.x;origin.y:touch.pivot.y
+                    xScale:touch.factor;yScale:touch.factor
+                },
+                Translate {x:pageInput.offset}
+            ]
             cache: false
             smooth: true
             onStatusChanged: if (status === Image.Ready) timings.imageReady()
@@ -633,16 +657,53 @@ Rectangle {
             Text { visible:root.ready; anchors.horizontalCenter:parent.horizontalCenter; text:"Tap the address bar to search or open a page."; font.family:"Noto Sans"; font.pixelSize:18*root.u }
         }
         PenInput {
+            id:pageInput
+            objectName:"pageSurface"
+            property int sequence:0
+            property bool trackingPan:false
+            property point origin
+            property real drag:0
+            property var range:null
+            readonly property real offset:range?.root?Math.max(-range.right*width,Math.min(range.left*width,drag)):0
+            function clearDrag() {
+                panWait.stop()
+                trackingPan=false
+                range=null
+                drag=0
+            }
+            // Query the touched element once. Move the visible snapshot
+            // locally until Gecko delivers the new content on release.
+            onDragStarted:position=>{clearDrag();origin=position;sequence++}
+            onTracking:position=>{
+                const dx=position.x-origin.x,dy=position.y-origin.y
+                if (!trackingPan && Math.abs(dx)>14*root.u && Math.abs(dx)>Math.abs(dy) && !root.editingAddress) {
+                    trackingPan=true
+                    root.request({op:"panBounds",serial:sequence,x:origin.x/width,y:origin.y/height})
+                }
+                if (trackingPan) drag=Math.abs(dx)>Math.abs(dy)?dx:0
+            }
+            onCancelled:clearDrag()
+            Timer {id:panWait;interval:3000;onTriggered:pageInput.clearDrag()}
             anchors.fill: parent
             guard: root
             enabled: root.ready && !root.fatal && !panels.visible
+            acceptTouch:false
             allowDrag: true
             holdMenu: !root.reading && !root.editingAddress
             onGesture: (start, end, heldDown) => {
-                if (root.editingAddress) { root.endEdit(false); return }
+                if (root.editingAddress) { clearDrag();root.endEdit(false); return }
                 openingLink.stop()
                 root.forceActiveFocus()
                 const dx = end.x - start.x, dy = end.y - start.y
+                trackingPan=false
+                if (Math.abs(dx)>Math.abs(dy) && Math.abs(dx)>=14*root.u) {
+                    drag=dx
+                    if (offset) panWait.restart()
+                    else clearDrag()
+                    root.request({op:"pan",x:start.x/width,y:start.y/height,dx:-dx/width})
+                    return
+                }
+                clearDrag()
                 if (Math.max(Math.abs(dx), Math.abs(dy)) < 14 * root.u) {
                     if (heldDown && root.reading) { root.setReading(false); return }
                     if (heldDown) {
@@ -651,14 +712,32 @@ Rectangle {
                     }
                     root.tappedPage = true
                     root.request({op:"tap",x:start.x/width,y:start.y/height})
-                } else if (Math.abs(dx) > Math.abs(dy)) root.key(dx < 0 ? "Right" : "Left")
-                else root.request({op:"scroll",x:start.x/width,y:start.y/height,
+                } else root.request({op:"scroll",x:start.x/width,y:start.y/height,
                                    delta:Math.round(-dy/height*root.pageHeight*1.5)})
             }
             WheelHandler {
                 target: null
                 enabled: !root.palmBlocked && !panels.visible
                 onWheel: wheel => root.request({op:"scroll",x:wheel.x/page.width,y:wheel.y/page.height,delta:-wheel.angleDelta.y})
+            }
+        }
+        PageTouch {
+            id:touch
+            anchors.fill:parent
+            enabled:pageInput.enabled
+            shell:root
+            surface:pageInput
+        }
+        Rectangle {
+            objectName:"pinchZoom"
+            visible:touch.preview
+            color:"#202020";radius:6*root.u
+            anchors.horizontalCenter:parent.horizontalCenter
+            anchors.top:parent.top;anchors.topMargin:14*root.u
+            width:100*root.u;height:44*root.u
+            Text {
+                anchors.centerIn:parent;text:touch.targetZoom+"%"
+                color:"white";font.family:"Noto Sans";font.pixelSize:20*root.u
             }
         }
         Rectangle {

@@ -189,15 +189,65 @@ func (b *browser) pageTool(cmd command) (update, error) {
 	if cmd.Op == "target" {
 		return b.targetAction(cmd)
 	}
+	pinch := cmd.Op == "zoom" && cmd.Value == "pinch" && cmd.X >= 0 && cmd.X <= 1 && cmd.Y >= 0 && cmd.Y <= 1
+	target := object{"context": b.tab, "sandbox": "pallida"}
+	if pinch {
+		// Keep the reference inside the isolated realm for this document.
+		// If the page navigates, the old anchor cannot scroll the next page.
+		number := func(x float64) object { return object{"type": "number", "value": x} }
+		err := b.call("script.callFunction", object{"target": target, "functionDeclaration": pinchAnchor,
+			"arguments": []object{number(cmd.X), number(cmd.Y)}, "awaitPromise": false}, nil)
+		if err != nil {
+			return update{}, err
+		}
+	}
 	r, err := b.native.call(b.ctx, cmd)
 	if err != nil {
 		return update{}, err
 	}
 	if cmd.Op == "zoom" && r.Zoom > 0 {
 		b.zoom = r.Zoom
+		if pinch {
+			// FullZoom has already succeeded. An anchor may disappear during
+			// reflow, so positioning is best effort.
+			_ = b.call("script.evaluate", object{"target": target, "expression": `globalThis.restorePinch?.(); delete globalThis.restorePinch`, "awaitPromise": false}, nil)
+		}
 	}
 	if cmd.Op == "tracking" {
 		return update{Status: "loading"}, nil
 	}
 	return update{Status: cmd.Op, Matches: r.Matches, Zoom: r.Zoom, Identity: r.Identity, Settings: r.Settings}, nil
 }
+
+// A responsive page can change line breaks and element sizes during zoom.
+// Anchor to a fraction of the element under the pinch, then scroll its
+// nearest scrollable container to keep that point under the same fingers.
+const pinchAnchor = `(x,y) => {
+  delete globalThis.restorePinch
+  const px = x*innerWidth, py = y*innerHeight
+  const el = document.elementFromPoint(px,py)
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  const fx = (px-r.left)/r.width, fy = (py-r.top)/r.height
+  globalThis.restorePinch = () => {
+    if (!el.isConnected) return
+    const a = el.getBoundingClientRect()
+    let left = a.left+fx*a.width-x*innerWidth
+    let top = a.top+fy*a.height-y*innerHeight
+    for (let p=el; p && p!==document.scrollingElement; p=p.parentElement) {
+      const style=getComputedStyle(p)
+      if (style.position==="fixed") return
+      if (p===el) continue
+      if (p.scrollWidth>p.clientWidth && /auto|scroll/.test(style.overflowX)) {
+        p.scrollBy({left,behavior:"instant"})
+        left=0
+      }
+      if (p.scrollHeight>p.clientHeight && /auto|scroll/.test(style.overflowY)) {
+        p.scrollBy({top,behavior:"instant"})
+        top=0
+      }
+    }
+    window.scrollBy({left,top,behavior:"instant"})
+  }
+}`

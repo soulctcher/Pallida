@@ -291,7 +291,7 @@ Item {
         case "pickFolder":return "editor"
         case "destination":return chooseFrom==="prompt"?"downloads":chooseFrom||"settings"
         case "newDestination":return "destination"
-        case "engines":case "home":case "cookies":case "clear":case "jpegQuality":return "settings"
+        case "engines":case "home":case "cookies":case "clear":case "jpegQuality":case "renderPercent":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
         case "passwords":return settingsPasswords?"settings":""
         case "customize":return customizeParent
@@ -502,7 +502,8 @@ Item {
         if (r.options) {
             busy=false
             if (!shell.options.developer && section==="developer") section="general"
-            if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||r.status==="setJPEGQuality"||r.status==="saveSearch" && mode==="engines") {
+            if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||
+                    r.status==="setJPEGQuality"||r.status==="setRenderPercent"||r.status==="saveSearch" && mode==="engines") {
                 const destination=goBack()
                 if (destination) open(destination)
                 else close()
@@ -608,7 +609,8 @@ Item {
                     case "more": return more
                     case "context":return contextMenu
                     case "linkedPDF":return linkedPDF
-                    case "jpegQuality":return jpegQuality
+                    case "jpegQuality":case "renderPercent":return imageOptions
+                    case "displayMenu":return displayMenu
                     case "markMenu":return markMenu
                     case "historyMenu":return historyMenu
                     case "tabMenu":return tabMenu
@@ -1576,27 +1578,74 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
         }
     }
     Component {
-        id:jpegQuality
+        id:imageOptions
         Column {
-            Heading {title:"JPEG quality";backButton:true}
+            id:picker
+            readonly property bool jpeg:panes.mode==="jpegQuality"
+            Heading {title:picker.jpeg?"JPEG quality":"Render size";backButton:true}
             Rule {}
             Caption {
                 topPadding:9*panes.u;bottomPadding:9*panes.u
-                text:"Automatic uses 93% quality at normal zoom or below and 100% when you zoom in. A fixed choice applies at every zoom level."
+                text:picker.jpeg?"Automatic uses 93% quality at normal zoom or below and 100% when you zoom in. A fixed choice applies at every zoom level.":
+                     "Automatic uses 50% of the available width and height in normal view and 100% in Full Screen. A fixed choice applies in both views."
             }
             Repeater {
-                model:[0,50,75,93,100]
+                model:picker.jpeg?panes.shell.jpegChoices:panes.shell.renderChoices
                 Entry {
                     required property int modelData
                     label:modelData?modelData+"%":"Automatic"
-                    tail:modelData===(panes.shell.options.jpegQuality||0)?"Selected":""
-                    onClicked:panes.load("setJPEGQuality","",modelData)
+                    tail:modelData===(panes.shell.options[panes.mode]||0)?"Selected":""
+                    onClicked:panes.load(picker.jpeg?"setJPEGQuality":"setRenderPercent","",modelData)
                 }
             }
             Rule {}
             Caption {
                 topPadding:9*panes.u
-                text:"Lower quality sends smaller page images and can blur fine detail. The page redraws without reloading."
+                text:picker.jpeg?"Lower quality sends smaller page images and can blur fine detail. The page redraws without reloading.":
+                     "Higher resolution can sharpen text and fine lines. Lower resolution draws faster. Page zoom stays the same."
+            }
+        }
+    }
+    component DisplayChoices: Grid {
+        id:choices
+        required property var levels
+        required property int current
+        required property string name
+        signal picked(int value)
+        columns: levels.length>7 ? 7 : levels.length
+        spacing:6*panes.u
+        Repeater {
+            model:choices.levels
+            Button {
+                required property int modelData
+                width:(panes.inner-choices.spacing*(choices.columns-1))/choices.columns
+                label:modelData?modelData+"%":"Auto"
+                title:choices.name+" "+label
+                selected:choices.current===modelData
+                onTapped:choices.picked(modelData)
+            }
+        }
+    }
+    Component {
+        id:displayMenu
+        Column {
+            spacing:10*panes.u
+            Heading {title:"Page display"}
+            Rule {}
+            Caption {text:"JPEG quality";font.weight:Font.DemiBold}
+            DisplayChoices {
+                name:"JPEG";levels:panes.shell.jpegChoices;current:panes.shell.options.jpegQuality||0
+                onPicked:value=>panes.load("setJPEGQuality","",value)
+            }
+            Caption {text:"Render size";font.weight:Font.DemiBold}
+            DisplayChoices {
+                name:"Size";levels:panes.shell.renderChoices;current:panes.shell.options.renderPercent||0
+                onPicked:value=>panes.load("setRenderPercent","",value)
+            }
+            Caption {text:"Page zoom";font.weight:Font.DemiBold}
+            DisplayChoices {
+                name:"Zoom";levels:panes.shell.zoomLevels;current:panes.shell.zoom
+                onPicked:value=>{panes.close();panes.shell.request({op:"zoom",delta:value})}
             }
         }
     }

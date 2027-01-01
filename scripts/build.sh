@@ -32,6 +32,7 @@ cat > build/resources.qrc <<'QRC'
 <file alias="ui/ControlKey.qml">../ui/ControlKey.qml</file>
 <file alias="ui/Keyboard.qml">../ui/Keyboard.qml</file>
 <file alias="ui/PenInput.qml">../ui/PenInput.qml</file>
+<file alias="ui/PageTouch.qml">../ui/PageTouch.qml</file>
 <file alias="ui/fox.svg">../ui/fox.svg</file>
 </qresource></RCC>
 QRC

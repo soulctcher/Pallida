@@ -28,6 +28,7 @@ type preferences struct {
 	ShowRender       bool   `json:"showRender"`
 	ShowTotal        bool   `json:"showTotal"`
 	JPEGQuality      int    `json:"jpegQuality"`
+	RenderPercent    int    `json:"renderPercent"`
 	Folder           string `json:"folder"`
 	FolderName       string `json:"folderName,omitempty"`
 }
@@ -104,6 +105,14 @@ func validJPEGQuality(q int) bool {
 	return false
 }
 
+func validRenderPercent(percent int) bool {
+	switch percent {
+	case 0, 33, 50, 75, 100:
+		return true
+	}
+	return false
+}
+
 func loadPreferences(dir, home string) preferences {
 	// Older interface files have no address bar preferences.
 	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true}
@@ -121,6 +130,9 @@ func loadPreferences(dir, home string) preferences {
 	}
 	if !pref.Developer || !validJPEGQuality(pref.JPEGQuality) {
 		pref.JPEGQuality = 0
+	}
+	if !pref.Developer || !validRenderPercent(pref.RenderPercent) {
+		pref.RenderPercent = 0
 	}
 	if engines[pref.Search] == "" {
 		pref.Search = "Google"
@@ -161,6 +173,11 @@ func (p *preferences) save(dir string, cmd command) update {
 		err = atomicFile(filepath.Join(dir, "home"), []byte(next.Home+"\n"))
 	} else {
 		switch cmd.Op {
+		case "setRenderPercent":
+			if !next.Developer || !validRenderPercent(cmd.Delta) {
+				return update{Error: "Choose a render size in Developer Options."}
+			}
+			next.RenderPercent = cmd.Delta
 		case "setJPEGQuality":
 			if !next.Developer || !validJPEGQuality(cmd.Delta) {
 				return update{Error: "Choose a JPEG quality in Developer Options."}
@@ -179,6 +196,7 @@ func (p *preferences) save(dir string, cmd command) update {
 				if !on {
 					next.ShowLoad, next.ShowRender, next.ShowTotal = false, false, false
 					next.JPEGQuality = 0
+					next.RenderPercent = 0
 				}
 			case next.Developer && cmd.Fields.Name == "showLoad":
 				next.ShowLoad = on

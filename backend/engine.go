@@ -136,6 +136,7 @@ func (b *browser) capture() (update, error) {
 	if t := msg.Timing; t != nil {
 		t.Capture = msg.captureMS
 		t.JPEGQuality = quality
+		t.RenderPercent, t.Zoom = b.renderPercent, b.zoom
 		now := time.Now().UnixMilli()
 		if flags.Received >= t.Started && flags.Received <= now {
 			t.Loaded = flags.Received
@@ -384,6 +385,13 @@ func runEngine(parent context.Context, home string) {
 				previous = ""
 			}
 			switch cmd.Op {
+			case "panBounds":
+				// A preview probe must never move the page or schedule a frame.
+				bounds, err := b.pan(cmd.X, cmd.Y, 0)
+				if err == nil {
+					send(update{Status: "panBounds", Revision: cmd.Serial, Pan: bounds})
+				}
+				continue
 			case "displayOptions":
 				if !cmd.Developer {
 					b.measureSince = 0

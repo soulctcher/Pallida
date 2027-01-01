@@ -15,10 +15,11 @@ Tap a text field to type. Pallida leaves room for the reMarkable keyboard when i
 - When you follow a link or tap a clickable cover, the address bar darkens. **Opening link…** confirms the tap. Some sites load the next view inside the current page, so you may see **Loading page…** and **Stop** before the address changes.
 - During a page load, **Loading page…** appears with a steady hourglass. Tap × in the Reload position to **Stop**, or inside the address bar if you removed Reload. In Full Screen, tap × on the notice at the top. Stop keeps the part already displayed when possible. Press **Esc** to stop or **Ctrl+R** to reload.
 - On a web page, use **Tab** and **Shift+Tab** to move through links and controls. **Enter** follows a focused link. **Space** scrolls down and **Shift+Space** scrolls up when the page is not using them for a control. Arrow keys also reach the page in Full Screen. **Alt+Left** goes back and **Alt+Right** goes forward.
-- Swipe vertically to scroll. Swipe left for the right arrow and right for the left arrow. In a comic reader the site decides which direction turns a page. You can also tap the site's own controls.
+- Swipe vertically to scroll. Swipe left to reveal the right side of a wide page, or right to move back. Start a swipe inside a wide table or scrollable section to pan it. A horizontal swipe has no effect when the content fits. Use a site's own page controls or the Type Folio arrows to turn pages.
+- Spread two fingers to zoom in or pinch them together to zoom out. The preview shows the zoom level. Lift a finger to apply it. Pallida tries to keep the point between your fingers in view as the site adjusts its layout. Move the Marker away from the screen before using two fingers.
 - **Menu → Find in Page** or **Ctrl+F** opens a search bar. Type a phrase. The arrows step through matches, including those off screen. Use **Tab** to reach the match controls. Choose **Highlight All**, **Match Case**, **Whole Words** or **Match Accents**. Press **Enter** for the next match or **Esc** to finish.
 - **Menu → Zoom** changes the site’s page size from 30% to 300%. Tap **−** or **+**, or tap the percentage to reset to 100%. Keyboard shortcuts are **Ctrl+−**, **Ctrl++** and **Ctrl+0**. **More Tools** includes Redraw, Close tab and Send Escape.
-- Tap the **Full Screen** icon beside Zoom to hide the toolbar and use the full display resolution (1620 × 2160 on a Paper Pro in portrait at 100% zoom). Hold still on a page for about a second and lift to restore the toolbar. The regular toolbar view uses a smaller image to reduce redraw time.
+- Tap the **Full Screen** icon beside Zoom to hide the toolbar. By default, this uses the full display resolution (1620 × 2160 on a Paper Pro in portrait). Hold still on a page for about a second and lift to restore the toolbar.
 - In supported single-page readers, **Menu → Fit page** starts on. Pallida centers the complete page at its original proportions, with margins when needed. Tap **Fit page** to switch back to the site's sizing for this session. Swipe up to see the bottom of a tall page in that mode. This setting stays local to Pallida. It leaves continuous scrolling, two-page spreads and other devices alone.
 - [**Menu → Help → About Pallida**](images/about.png) shows the Pallida version, device, architecture, credits and links to the repository, releases and license. **Help → Pallida user guide** opens this guide on GitHub.
 - **Menu → Quit** or the toolbar **×** closes the browser. Allow a few seconds for profile shutdown before reopening. Log out of the site before lending the tablet to someone else.
@@ -71,18 +72,24 @@ Tap the fox ten times in **About Pallida** to enable developer mode. Open **Sett
 
 - **Load** runs from the first request to the last observed response for the page or new view. A tilde (~) means the browser's load signal supplied the end time. Background traffic, streaming data and content loaded later may fall outside this measurement.
 - **Render** runs from the first paint the browser reports to the last changed frame Pallida submits for display. It includes text, layout, images and the frontend. For a new view within a page, Pallida estimates the start from the first animation frame after the link changes the content. A dash means the start was unavailable.
-- **Total** runs from the first request to that same final frame. Load and Render can overlap. For example, if the first paint comes at 300 ms, the last data at 1,000 ms and the final frame at 1,200 ms, Load is 1,000 ms, Render is 900 ms and Total is 1,200 ms.
+- **Total** covers both intervals, counting overlap once. It starts when the first request or first paint occurs, whichever comes first. It ends when both the last page data and the final frame have arrived. If the last visible change occurs at 10 seconds and the last data arrives at 12 seconds, Total is 12 seconds.
 
 Pallida usually spaces captures at least 350 ms apart, measured from the end of one capture to the start of the next. The browser continues working during that gap. A capture with no visual change does not move the end time. After loading, Pallida waits for 900 ms without a changed frame, up to three seconds or until you interact. This waiting time is excluded. Qt reports when it queues the frame for display. The tablet does not report when the ink finishes refreshing. An asterisk (*) means only the time until the image was ready was available.
 
-Use **Developer Options → JPEG quality** to change how Pallida compresses the whole page for display, including text. **Automatic** uses 93% quality at 100% zoom or below and 100% quality when zoomed in. Choose **50%**, **75%**, **93%** or **100%** to keep one quality at every zoom level. The current page redraws without reloading. Lower values make smaller frames and can blur fine detail. Even 100% JPEG can lose some detail.
+With developer mode and the status bar enabled, tap **JPG**, **Render** or **Zoom** to open **Page display**. Choose a value to redraw the current page without reloading. The bar shows the percentages in use, including the values chosen automatically.
+
+- **JPEG quality** controls compression of the whole page, including text. **Auto** uses 93% quality at 100% zoom or below and 100% quality when zoomed in. Fixed choices are 50%, 75%, 93% and 100%. Even 100% JPEG can lose some detail.
+- **Render size** sets the percentage of the available width and height that Pallida captures. **Auto** uses 50% in normal view and 100% in Full Screen. Choose 33%, 50%, 75% or 100% to use the same setting in both views. Try 100% for sharper text with the toolbar visible. Smaller frames usually redraw faster.
+- **Page zoom** changes the size of text and images on the site. Tap 100% to reset it.
+
+You can also change JPEG quality and render size under **Settings → Developer Options**.
 
 Open either log from **Developer Options**.
 
-- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **JPEG** shows the quality used for each page. **Capture** is the time spent obtaining the JPEG from the browser. To compare settings, reload the same page several times at each quality with the same zoom and view.
+- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **JPEG**, **Size** and **Zoom** show the settings used for each page. **Capture** is the time spent obtaining the JPEG from the browser. To compare settings, change one at a time and reload the same page several times.
 - **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
 
-The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs, turn all three timers off and restore **Automatic** JPEG quality.
+The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs, turn all three timers off and restore **Automatic** JPEG quality and render size.
 
 ## Tabs, private browsing and history
 

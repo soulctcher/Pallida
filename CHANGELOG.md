@@ -2,6 +2,9 @@
 
 ## 0.7.2
 
+- Pinch or spread two fingers to zoom. Horizontal swipes pan wide pages and scrollable sections. They no longer send arrow keys.
+- With developer mode and the status bar enabled, tap the percentages to change JPEG quality, render size or page zoom. Set render size to 100% for full detail with the toolbar visible.
+- Total now includes late page data and early painting, counting the overlap once. Existing page timing entries also show the corrected totals.
 - Links and controls near the bottom of the page now respond to taps, including in Full Screen and after changing zoom.
 - Zooming in keeps the full frame resolution and automatically raises JPEG quality from 93% to 100%. In **Developer Options**, choose a fixed quality and compare it in **Page timings**.
 - Hold a PDF link and choose **Save PDF to My files…**. Confirm the folder to save the original document without opening the viewer or keeping a copy in Downloads.

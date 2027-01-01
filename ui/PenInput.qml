@@ -7,9 +7,11 @@ Item {
     id: surface
     required property var guard
     property bool allowDrag: false
+    property bool acceptTouch: true
     property bool holdMenu: false
     readonly property bool pressed: finger.held || marker.held
     signal gesture(point start, point finish, bool heldDown)
+    signal dragStarted(point position)
     signal tracking(point position)
     signal cancelled()
     onEnabledChanged: if (!enabled) { finger.held = false; marker.held = false }
@@ -20,7 +22,9 @@ Item {
         property point start
         property point last
         property double began: 0
-        acceptedDevices: pen ? PointerDevice.Stylus : PointerDevice.Mouse | PointerDevice.TouchScreen | PointerDevice.TouchPad
+        acceptedDevices: pen ? PointerDevice.Stylus :
+                         surface.acceptTouch ? PointerDevice.Mouse | PointerDevice.TouchScreen | PointerDevice.TouchPad :
+                                               PointerDevice.Mouse | PointerDevice.TouchPad
         acceptedPointerTypes: pen ? PointerDevice.Pen | PointerDevice.Eraser : PointerDevice.AllPointerTypes
         acceptedButtons: pen ? Qt.NoButton : Qt.LeftButton
         gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -41,7 +45,10 @@ Item {
                 start = surface.mapFromItem(null, eventPoint.scenePosition)
                 last = start
                 began = Date.now()
-                if (held && surface.allowDrag) surface.tracking(start)
+                if (held && surface.allowDrag) {
+                    surface.dragStarted(start)
+                    surface.tracking(start)
+                }
             } else if (transition === PointerDevice.CancelGrabExclusive) {
                 if (held) surface.cancelled()
                 held = false

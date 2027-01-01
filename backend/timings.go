@@ -12,30 +12,34 @@ import (
 // Chrome and Qt use the same device clock. Absolute times and sequence IDs
 // travel only with the live frame. Never put them in the on-disk log.
 type pageTiming struct {
-	Serial       int   `json:"serial"`
-	Started      int64 `json:"started"`
-	Loaded       int64 `json:"loaded"`
-	Drawn        int64 `json:"drawn,omitempty"`
-	Since        int64 `json:"since,omitempty"`
-	Capture      int64 `json:"capture"`
-	JPEGQuality  int   `json:"jpegQuality,omitempty"`
-	Route        bool  `json:"route"`
-	LoadFallback bool  `json:"loadFallback,omitempty"`
+	Serial        int   `json:"serial"`
+	Started       int64 `json:"started"`
+	Loaded        int64 `json:"loaded"`
+	Drawn         int64 `json:"drawn,omitempty"`
+	Since         int64 `json:"since,omitempty"`
+	Capture       int64 `json:"capture"`
+	JPEGQuality   int   `json:"jpegQuality,omitempty"`
+	RenderPercent int   `json:"renderPercent,omitempty"`
+	Zoom          int   `json:"zoom,omitempty"`
+	Route         bool  `json:"route"`
+	LoadFallback  bool  `json:"loadFallback,omitempty"`
 }
 
 // Keep a small comparison history only when the owner enables Developer
 // Options. A record contains no page, user, profile or tab identifiers.
 type timingRecord struct {
-	Version      string `json:"version"`
-	Load         int64  `json:"load"`
-	Render       *int64 `json:"render"`
-	Total        int64  `json:"total"`
-	Capture      int64  `json:"capture"`
-	JPEGQuality  int    `json:"jpegQuality,omitempty"`
-	LoadFallback bool   `json:"loadFallback,omitempty"`
-	Full         bool   `json:"full"`
-	Route        bool   `json:"route"`
-	ReadyOnly    bool   `json:"readyOnly"`
+	Version       string `json:"version"`
+	Load          int64  `json:"load"`
+	Render        *int64 `json:"render"`
+	Total         int64  `json:"total"`
+	Capture       int64  `json:"capture"`
+	JPEGQuality   int    `json:"jpegQuality,omitempty"`
+	RenderPercent int    `json:"renderPercent,omitempty"`
+	Zoom          int    `json:"zoom,omitempty"`
+	LoadFallback  bool   `json:"loadFallback,omitempty"`
+	Full          bool   `json:"full"`
+	Route         bool   `json:"route"`
+	ReadyOnly     bool   `json:"readyOnly"`
 }
 
 const maxTimings = 40
@@ -60,8 +64,22 @@ func (l *timingLog) read() []timingRecord {
 		if row.Total == 0 && row.Render != nil && *row.Render > 0 {
 			rows[i].Total, rows[i].Render, rows[i].LoadFallback = *row.Render, nil, true
 		}
+		// Earlier builds stored request-to-display as Total. The two
+		// intervals still suffice to recover the full span.
+		rows[i].includeLoadAndPaint()
 	}
 	return rows
+}
+
+// Start with the interval from first request to final presentation. A
+// route can paint a placeholder before its request, and a nonvisual
+// dependency can finish after presentation. Include both ends exactly once.
+func (r *timingRecord) includeLoadAndPaint() {
+	visible := r.Total
+	r.Total = max(visible, r.Load)
+	if r.Render != nil && *r.Render > visible {
+		r.Total += *r.Render - visible
+	}
 }
 
 func (l *timingLog) clear() error {
@@ -91,19 +109,20 @@ func (l *timingLog) record(cmd command) error {
 		return nil
 	}
 	load := t.Loaded - t.Started
-	total := int64(cmd.Delta)
-	// A nonvisual dependency can finish after the last visible change.
-	if load < 0 || load > 3600000 || total < 0 || total > 3600000 || t.Capture < 0 {
+	visible := int64(cmd.Delta)
+	if load < 0 || load > 3600000 || visible < 0 || visible > 3600000 || t.Capture < 0 {
 		return nil
 	}
 	l.last = t.Serial
 	l.frame = nil
-	r := timingRecord{Version: appVersion, Load: load, Total: total, Capture: t.Capture, JPEGQuality: t.JPEGQuality,
+	r := timingRecord{Version: appVersion, Load: load, Total: visible, Capture: t.Capture, JPEGQuality: t.JPEGQuality,
+		RenderPercent: t.RenderPercent, Zoom: t.Zoom,
 		Route: t.Route, Full: cmd.Full, ReadyOnly: cmd.Value == "ready", LoadFallback: t.LoadFallback}
-	if t.Drawn > 0 && t.Drawn <= t.Started+total {
-		elapsed := t.Started + total - t.Drawn
+	if t.Drawn > 0 && t.Drawn <= t.Started+visible {
+		elapsed := t.Started + visible - t.Drawn
 		r.Render = &elapsed
 	}
+	r.includeLoadAndPaint()
 	rows := append([]timingRecord{r}, l.read()...)
 	data, err := json.Marshal(rows[:min(len(rows), maxTimings)])
 	if err != nil {

@@ -6,6 +6,7 @@ Rectangle {
     required property var shell
     required property var pageImage
     readonly property real u: Math.min(shell.u, width/535)
+    readonly property real unit: Math.min(u, width/720)
     readonly property bool enabledLog: !!shell.options.developer
     readonly property double opened: Date.now()
     property var events: []
@@ -96,16 +97,21 @@ Rectangle {
         if (!candidate || !pending || waitingForImage || fallback.running) return
         const t=pending, end=candidate.at, serial=t.serial
         if (end<t.started || end-t.started>3600000) { reset(); return }
+        // Include both intervals without counting their overlap twice.
+        // A first paint can precede a route request and a nonvisual
+        // response can arrive after the last changed frame.
+        const painted=t.drawn>0 && t.drawn<=end
+        const start=painted?Math.min(t.started,t.drawn):t.started
         const sample={load:t.loaded-t.started,loadFallback:!!t.loadFallback,
-                      render:t.drawn>0 && t.drawn<=end ? end-t.drawn : null,
-                      total:end-t.started,readyOnly:candidate.readyOnly}
+                      render:painted ? end-t.drawn : null,
+                      total:Math.max(end,t.loaded)-start,readyOnly:candidate.readyOnly}
         const kind=pending.route?"In-page navigation":"Page loaded"
         reset()
         lastSerial=serial
         result=sample
         if (enabledLog) {
             note(kind+"  ·  Total "+duration(result.total)+(result.readyOnly?" (image ready)":""))
-            shell.request({op:"recordTiming",serial:serial,delta:result.total,
+            shell.request({op:"recordTiming",serial:serial,delta:end-t.started,
                            value:result.readyOnly?"ready":"presented",full:full})
         }
     }
@@ -123,8 +129,8 @@ Rectangle {
         function onRequest(cmd) {
             // A user action ends the observation. Do not count a subsequent
             // scroll, resize or zoom as part of the page's render time.
-            if (["tap","scroll","key","size","zoom","paint","timingLog","go","visit",
-                 "home","search","reload","back","forward","setDisplay","setJPEGQuality"].includes(cmd.op)) bar.finish()
+            if (["tap","scroll","pan","key","size","zoom","paint","timingLog","go","visit",
+                 "home","search","reload","back","forward","setDisplay","setJPEGQuality","setRenderPercent"].includes(cmd.op)) bar.finish()
         }
     }
     // Only a swap that follows this frame's Qt Quick synchronization counts.
@@ -151,27 +157,58 @@ Rectangle {
     Rectangle {width:parent.width;height:Math.max(1,bar.u);color:"#666660"}
     component Value:Text {
         font.family:"Noto Sans"
-        font.pixelSize:15*bar.u
+        font.pixelSize:bar.enabledLog?(bar.result?.total>=100000?12.5:14)*bar.unit:15*bar.u
         font.weight:Font.Medium
         color:"#242420"
         textFormat:Text.PlainText
         anchors.verticalCenter:parent.verticalCenter
     }
+    component Divider: Rectangle {
+        width: Math.max(1,Math.round(bar.unit))
+        height: parent.height * .6
+        anchors.verticalCenter: parent.verticalCenter
+        color:"#8b8b84"
+    }
     Value {
-        x:14*bar.u
-        width:Math.max(0,values.x-x-8*bar.u)
+        objectName:"pageActivity"
+        x:12*bar.unit
+        width:Math.max(0,(bar.enabledLog?metrics.x:bar.width)-x-8*bar.unit)
         elide:Text.ElideRight
         text:bar.shell.fatal?"Stopped":bar.shell.pageBusy?bar.shell.navigationText:
              !bar.shell.ready?"Starting…":bar.shell.privateMode?"Private Browsing":
              bar.pending?"Rendering…":"Ready"
     }
+    readonly property bool showTimes: enabledLog && !shell.privateMode && !shell.pageBusy &&
+        (!!shell.options.showLoad || !!shell.options.showRender || !!shell.options.showTotal)
+    Rectangle {
+        id:metrics
+        objectName:"displayPercentages"
+        visible:bar.enabledLog
+        enabled:bar.shell.ready && !bar.shell.fatal && !bar.shell.panel
+        width:summary.width+26*bar.unit
+        height:parent.height
+        anchors.right:bar.showTimes?values.left:parent.right
+        color:hit.pressed?"#dadad6":"transparent"
+        Divider { objectName:"activityDivider" }
+        Row {
+            id:summary
+            height:parent.height;anchors.horizontalCenter:parent.horizontalCenter
+            spacing:13*bar.unit
+            Value { objectName:"jpegPercent";text:"JPG "+bar.shell.jpegQuality+"%" }
+            Value { objectName:"renderPercent";text:"Render "+bar.shell.renderPercent+"%" }
+            Value { objectName:"zoomPercent";text:"Zoom "+bar.shell.zoom+"%" }
+        }
+        Divider { objectName:"timingDivider";visible:bar.showTimes;anchors.right:parent.right }
+        PenInput {id:hit;guard:bar.shell;anchors.fill:parent;onGesture:bar.shell.showDisplayMenu()}
+    }
     Row {
         id:values
         height:parent.height
         anchors.right:parent.right
-        anchors.rightMargin:14*bar.u
-        spacing:18*bar.u
-        visible:bar.enabledLog && !bar.shell.privateMode && !bar.shell.pageBusy
+        anchors.rightMargin:12*bar.unit
+        leftPadding:12*bar.unit
+        spacing:13*bar.unit
+        visible:bar.showTimes
         Value {
             objectName:"loadTimer"
             visible:!!bar.shell.options.showLoad

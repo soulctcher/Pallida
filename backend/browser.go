@@ -56,6 +56,7 @@ type browser struct {
 	cssWidth, cssHeight             int
 	rasterScale                     float64
 	jpegQuality                     int
+	renderPercent                   int
 	firstDocument                   chan struct{}
 	responses                       chan response
 	id                              int
@@ -513,6 +514,7 @@ func (b *browser) apply(cmd command, home string) error {
 		if err := b.viewport(cmd.W, cmd.H, cmd.Scale); err != nil {
 			return err
 		}
+		b.renderPercent = cmd.RenderPercent
 		if cmd.Op == "start" {
 			return b.openHome(home)
 		}
@@ -545,6 +547,12 @@ func (b *browser) apply(cmd command, home string) error {
 		return b.changeTab(cmd)
 	case "key":
 		return b.key(cmd.Value)
+	case "pan":
+		if cmd.DX == 0 {
+			return nil
+		}
+		_, err := b.pan(cmd.X, cmd.Y, cmd.DX)
+		return err
 	case "tap":
 		return b.actions(object{"type": "pointer", "id": "pen", "parameters": object{"pointerType": "mouse"}, "actions": []object{
 			{"type": "pointerMove", "x": pos(cmd.X, b.width, b.cssWidth), "y": pos(cmd.Y, b.height, b.cssHeight), "duration": 0},
