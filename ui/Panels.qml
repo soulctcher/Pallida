@@ -260,6 +260,7 @@ Item {
     property var chosen: ({})
     property int tabPage:0
     property bool printing:false
+    property bool importUnavailable:false
     readonly property string folderLabel:shell.options.folder ? (shell.options.folderName || "Choose another folder") : "Pallida PDFs"
     property var linkDestination: ({})
     property bool fetchingPDF:false
@@ -314,7 +315,7 @@ Item {
             const library = Qt.createComponent("TabletLibrary.qml")
             if (library.status !== Component.Ready) throw Error("Import component unavailable")
             bridge = library.createObject(panes)
-            const id = bridge.submit(r.image, r.target || "")
+            const id = bridge.submit(r.library, r.image, r.target || "")
             shell.request({op:"importStarted",value:id})
         } catch(e) {
             shell.request({op:"importFailed",value:bridge?.stage || "module"})
@@ -1244,7 +1245,7 @@ Item {
             Entry {visible:!!panes.context.link;label:"Bookmark Link";symbol:"star";onClicked:panes.target("link","bookmark")}
             Entry {visible:!!panes.context.link;label:"Copy Link";symbol:"copy";onClicked:panes.target("link","copy")}
             Entry {
-                visible:!!panes.context.pdfName
+                visible:!!panes.context.pdfName && !panes.importUnavailable
                 label:"Save PDF to My files…";symbol:"folder";submenu:"linkedPDF"
                 onClicked:{
                     panes.linkDestination={key:panes.shell.options.folder||"",title:panes.folderLabel}
@@ -1692,11 +1693,20 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             spacing:10*panes.u
             Heading {title:"Save as PDF"}
             Rule {}
-            Entry {label:"Save to";caption:panes.folderLabel;tail:"›";onClicked:panes.load("folders")}
-            Rule {}
-            Entry {label:"Visible area";caption:"Save exactly what you see on the page.";onClicked:panes.printDocument("print","visible")}
-            Entry {label:"Whole page";caption:"Use the site’s print layout for the full document.";onClicked:panes.printDocument("print","whole")}
-            Caption {visible:panes.shell.privateMode;text:"This PDF will remain in My files after private browsing ends."}
+            Caption {
+                visible:panes.importUnavailable
+                text:"Pallida can’t save to My files on this setup. To download a PDF, hold its link and choose Save Link As…"
+                topPadding:8*panes.u;bottomPadding:8*panes.u
+            }
+            Column {
+                visible:!panes.importUnavailable
+                spacing:10*panes.u
+                Entry {label:"Save to";caption:panes.folderLabel;tail:"›";onClicked:panes.load("folders")}
+                Rule {}
+                Entry {label:"Visible area";caption:"Save exactly what you see on the page.";onClicked:panes.printDocument("print","visible")}
+                Entry {label:"Whole page";caption:"Use the site’s print layout for the full document.";onClicked:panes.printDocument("print","whole")}
+                Caption {visible:panes.shell.privateMode;text:"This PDF will remain in My files after private browsing ends."}
+            }
         }
     }
     Component {
@@ -1738,7 +1748,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Rule {}
             Entry {label:"Save files to";caption:panes.chosen.location||"Downloads";visible:transfer.phase==="complete";onClicked:{panes.chooseFrom="download";panes.open("destination")}}
             Entry {label:"Open file";visible:transfer.phase==="complete"&&!!panes.chosen.view;onClicked:transfer.act("viewDownload")}
-            Entry {label:"Save to My files";caption:panes.folderLabel;visible:transfer.phase==="complete"&&!!panes.chosen.pdf;onClicked:panes.printDocument("importDownload",panes.chosen.key)}
+            Entry {label:"Save to My files";caption:panes.folderLabel;visible:!panes.importUnavailable&&transfer.phase==="complete"&&!!panes.chosen.pdf;onClicked:panes.printDocument("importDownload",panes.chosen.key)}
             Entry {label:"Pause";visible:transfer.phase==="active";onClicked:transfer.act("pauseDownload")}
             Entry {label:transfer.phase==="failed"?"Retry":"Resume";visible:transfer.phase==="paused"||transfer.phase==="failed";onClicked:transfer.act("resumeDownload")}
             Entry {label:"Cancel download";visible:transfer.phase==="active"||transfer.phase==="paused";onClicked:transfer.act("cancelDownload")}

@@ -315,7 +315,10 @@ Rectangle {
             }
             if (r.status==="setBar") refreshBookmarks()
             if (r.status==="setJPEGQuality" || r.status==="setRenderPercent") timings.result=null
-            if (r.status==="options") return
+            if (r.status==="options") {
+                panels.importUnavailable = !!r.importUnavailable
+                return
+            }
         }
         if (r.status==="bar") { favorites=r.list?.items||[]; return }
         if (["bookmark","removeBookmark","editBookmark","addBookmark","addFolder","editFolder","removeFolder","moveBookmark"].includes(r.status)) refreshBookmarks()

@@ -107,6 +107,9 @@ type update struct {
 	Error     string            `json:"error,omitempty"`
 	Fatal     bool              `json:"fatal,omitempty"`
 	Tabs      int               `json:"tabs,omitempty"`
+
+	ImportUnavailable bool       `json:"importUnavailable,omitempty"`
+	Library           *tabletAPI `json:"library,omitempty"`
 }
 
 func validURL(raw string) bool {
@@ -280,11 +283,12 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 	if _, err := in.Write(encodeCommand(first)); err != nil {
 		return err
 	}
-	if options.Folder != "" {
+	library := tabletBindings(tabletTable, "/etc/os-release")
+	if library != nil && options.Folder != "" {
 		index, _ := scanLibrary(root, time.Time{})
 		options.FolderName = index.folder(options.Folder)
 	}
-	if err := sendPacket(c, update{Status: "options", Options: &options}); err != nil {
+	if err := sendPacket(c, update{Status: "options", Options: &options, ImportUnavailable: library == nil}); err != nil {
 		return err
 	}
 	log := timingLog{dir: disk}
@@ -300,6 +304,15 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 		case control, ok := <-s.controls:
 			if !ok {
 				return nil
+			}
+			switch control.Op {
+			case "folders", "saveFolder", "print", "importDownload", "fetchPDF", "importLinkedPDF":
+				if library == nil {
+					if err := reject("Saving to My files is unavailable. You can still download files."); err != nil {
+						return err
+					}
+					continue
+				}
 			}
 			switch control.Op {
 			case "start", "retry", "restartBlank", "setHome", "displayOptions":
@@ -434,6 +447,12 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 					}
 					continue
 				}
+				if target == "create" && library.Create == "" {
+					if err := reject("Choose an existing folder. Pallida cannot create one on this firmware."); err != nil {
+						return err
+					}
+					continue
+				}
 				printing = true
 			case "importStarted", "importFailed":
 				if pending == nil {
@@ -491,8 +510,10 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				return errors.New("engine exited")
 			}
 			msg := reply.update
-			// Only host-generated options and file URLs may reach AppLoad.
+			// Only the host can supply native bindings, options and file URLs.
 			msg.Options = nil
+			msg.Library = nil
+			msg.ImportUnavailable = false
 			msg.CanResume = false
 			if msg.Status == "importPDF" {
 				continue
@@ -503,6 +524,9 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 			if msg.Status == "pdf" && printing {
 				printing = false
 				pending, msg = stagePDF(dir, msg, target)
+				if pending != nil {
+					msg.Library = library
+				}
 				if err := sendPacket(c, msg); err != nil {
 					return err
 				}

@@ -28,9 +28,8 @@ Rectangle {
         ["Home","home",shell.options.home==="about:blank"?"New Tab":shell.options.home||"New Tab","home"],
         ["Customize Toolbar","settings","Choose controls and change their order","customize"],
         ["Bookmarks Toolbar","bookmarks",shell.options.bar?"On":"Off","bar"],
-        ["Status Bar","statusBar",shell.options.statusBar?"On":"Off","statusBar"],
-        ["Save as PDF","print",panes.folderLabel,"folders"]
-    ]
+        ["Status Bar","statusBar",shell.options.statusBar?"On":"Off","statusBar"]
+    ].concat(panes.importUnavailable ? [] : [["Save as PDF","print",panes.folderLabel,"folders"]])
     readonly property var diagnostics: shell.options.developer ? [
         ["Page load time","history","First request to last page data","showLoad"],
         ["Render time","full","First paint to final frame submission","showRender"],
@@ -283,7 +282,7 @@ Rectangle {
             Option {label:"Always ask where to save files";value:prefs.panes.settings.askWhere?"On":"Off";onClicked:prefs.panes.destination(prefs.panes.settings.download||"Downloads",!prefs.panes.settings.askWhere)}
             Label {text:"Downloads stay in Pallida’s private folder. When asking is on, choose a final folder as each download finishes.";width:prefs.inner;wrapMode:Text.Wrap;font.pixelSize:15*prefs.u;color:"#494944"}
             Option {label:"Open Downloads";symbol:"downloads";onClicked:prefs.panes.load("downloads")}
-            Option {label:"Save as PDF";symbol:"print";caption:"My files · "+prefs.panes.folderLabel;onClicked:prefs.panes.load("folders")}
+            Option {visible:!prefs.panes.importUnavailable;label:"Save as PDF";symbol:"print";caption:"My files · "+prefs.panes.folderLabel;onClicked:prefs.panes.load("folders")}
         }
         Label {text:prefs.panes.busy?"Working…":prefs.panes.alert;width:prefs.inner;visible:!!text;wrapMode:Text.Wrap;font.weight:Font.Medium}
     }

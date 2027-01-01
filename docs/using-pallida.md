@@ -113,6 +113,8 @@ The shortcut appears when the link address or suggested filename ends in `.pdf` 
 
 ## Save as PDF
 
+Pallida uses the tablet’s document service to add PDFs to My files. If **Save as PDF** says this is unavailable, check that XOVI’s QMLDiff table matches your firmware and reopen Pallida. You can still hold a PDF link and choose **Save Link As…** to keep it in Downloads. If only folder creation fails, choose an existing folder or the top level of My files.
+
 Choose **Menu → Save as PDF** or press **Ctrl+P**. **Visible area** saves the current page image at the current scroll position on one sheet, excluding the toolbar. Full Screen gives a higher resolution image. **Whole page** uses the site’s print layout and paginates the document. Websites can change or hide content when printed. Content that a site has not loaded yet may be absent.
 
 Choose **Settings → Downloads → Save as PDF** or tap **Save to** in the print dialog to pick a destination. On the first save to the default location, Pallida asks the tablet to create **Pallida PDFs** at the top level of My files. You can also select My files itself or an existing folder. If the destination is removed, choose another one. PDFs appear as reMarkable documents and can sync with your account. This also applies to PDFs saved during private browsing. Wait for confirmation before quitting. The transfer limit is 64 MiB.
