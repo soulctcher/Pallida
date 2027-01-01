@@ -105,7 +105,7 @@ Open **Settings → Developer Options → Rendering engine**. Changing the engin
 - **Native QML** stays selected until you change it or turn off developer mode. It draws text, backgrounds and images separately, using the browser’s layout and input handling. Photos, illustrations and some controls still use JPEG images. Text spacing may change and complex pages can take longer to draw.
 - **Compare** prepares both versions when available. Tap **Standard**, **Native**, **Overlay**, **Changes** or **Bounds** at the bottom of the page, or press **Ctrl+1** through **Ctrl+5** in that order. Overlay superimposes the two versions. Changes darkens areas that differ. Bounds outlines each piece of the native layout. Leave Full Screen to see the controls. Compare shows Standard alone on private pages and unsupported layouts.
 
-**Native QML never switches to Standard automatically.** If it can draw only part of the page, the status bar shows **Partial QML**. Pallida keeps visible text and images where it can, even if some visual effects are missing.
+**Native QML never switches to Standard automatically.** It can simplify shadows, gradients and other visual effects while keeping text and images. The status bar still shows **Native QML** in that case. If content is missing, the status bar shows **Partial QML**.
 
 - Large images can appear in several pieces. If memory is low, Pallida marks the pieces it skipped. Tap a **Retry** marker to redraw the page without reloading it. Small markers show an ×.
 - **Image failed to load** means the browser could not load the image from the site. Use **Reload** to request the page again.
@@ -113,7 +113,7 @@ Open **Settings → Developer Options → Rendering engine**. Changing the engin
 
 **Latest frame** in the engine menu shows capture time, approximate frame size and browser memory when available. For a partial page it also shows how many text fragments and image regions were drawn and why any regions were skipped. Test each engine separately for speed. Compare does both jobs. In Native QML the resolution readout shows the browser layout dimensions in CSS pixels.
 
-When the native layout is complete and contains text, **Menu → Save as PDF → Visible area with text** saves the current view with searchable text. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again.
+**Menu → Save as PDF → Visible area with text** keeps text searchable even when styling is simplified. The option is hidden for **Partial QML** pages. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again.
 
 ## Tabs, private browsing and history
 
@@ -134,7 +134,7 @@ The shortcut appears when the link address or suggested filename ends in `.pdf` 
 
 Choose **Menu → Save as PDF** or press **Ctrl+P**. Check the folder under **Save to**, then choose a format.
 
-- **Visible area with text** keeps the text you see selectable and searchable. It appears first when [Native QML or Compare](#compare-rendering-engines) has a complete layout with text in a regular tab. Words inside images stay part of the image.
+- **Visible area with text** keeps text selectable and searchable. It appears first when [Native QML or Compare](#compare-rendering-engines) has a complete layout with text in a regular tab. The menu tells you if Pallida simplified the styling. Words inside images stay part of the image.
 - **Visible area (image only)** saves a snapshot at the current scroll position on one sheet, excluding the toolbar. You can draw on the PDF, but there’s no text for the highlighter to snap to. Full Screen gives a higher resolution image.
 - **Whole page** uses the site’s print layout and splits the document into pages. Try this if you need text and the first option is unavailable. Sites may change or hide content when printing. Content that hasn’t loaded yet may be absent.
 

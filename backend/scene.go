@@ -50,12 +50,13 @@ type drawItem struct {
 	Source    string  `json:"source,omitempty"`
 }
 type pageScene struct {
-	Partial string     `json:"partial,omitempty"`
-	W       int        `json:"w"`
-	H       int        `json:"h"`
-	Paper   string     `json:"paper"`
-	Parts   []drawItem `json:"parts"`
-	Key     string     `json:"key"`
+	Partial           string     `json:"partial,omitempty"`
+	SimplifiedEffects bool       `json:"simplifiedEffects,omitempty"`
+	W                 int        `json:"w"`
+	H                 int        `json:"h"`
+	Paper             string     `json:"paper"`
+	Parts             []drawItem `json:"parts"`
+	Key               string     `json:"key"`
 }
 type renderSample struct {
 	Mode    string `json:"mode"`
@@ -115,14 +116,19 @@ func (s *pageScene) valid() bool {
 }
 
 func (s *pageScene) printable() bool {
-	if s != nil && s.Partial == "" {
-		for _, p := range s.Parts {
-			if p.Kind == "text" && p.Text != "" {
-				return true
-			}
+	if s == nil || s.Partial != "" {
+		return false
+	}
+	hasText := false
+	for _, p := range s.Parts {
+		if p.Kind == "missing" {
+			return false
+		}
+		if p.Kind == "text" && p.Text != "" {
+			hasText = true
 		}
 	}
-	return false
+	return hasText
 }
 
 func (b *browser) sceneAllowed(msg *update) bool {

@@ -219,9 +219,10 @@ Rectangle {
     property var renderSample: null
     property int comparisonView: 1
     readonly property bool comparing: !!scene && options.renderer==="compare" && !!display.source.toString()
-    readonly property bool canPrintScene: !!scene && !scene.partial && scene.parts.some(p=>p.kind==="text") &&
-                                           !!options.developer && !!options.renderer &&
-                                           !privateMode && !pageBusy && !fatal && !editingAddress
+    readonly property bool canPrintScene: !!scene && !scene.partial && !!options.developer && !!options.renderer &&
+                                           !privateMode && !pageBusy && !fatal && !editingAddress &&
+                                           scene.parts.some(p=>p.kind==="text" && !!p.text) &&
+                                           !scene.parts.some(p=>p.kind==="missing")
     function clearScene() {
         if (problem===partialNote || problem===redrawNote) problem=""
         scene=null
@@ -275,6 +276,7 @@ Rectangle {
             return "Partial QML · "+lines+(lines===1?" text run":" text runs")+" · "+images+
                    (images===1?" image region":" image regions")+"\n"+details.join(" · ")
         }
+        if (scene?.simplifiedEffects) return "Some visual effects were simplified."
         if (forceNative || !renderSample?.reason) return ""
         return "Standard is showing this page. "+sceneExplanation(renderSample.reason)
     }

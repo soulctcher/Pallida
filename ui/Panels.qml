@@ -1768,7 +1768,9 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                 Rule {}
                 Entry {
                     visible:panes.shell.canPrintScene
-                    label:"Visible area with text";caption:"Keep text selectable and searchable."
+                    label:"Visible area with text"
+                    caption:panes.shell.scene?.simplifiedEffects ?
+                        "Selectable text with simplified styling." : "Keep text selectable and searchable."
                     onClicked:panes.printDocument("print","scene")
                 }
                 Entry {

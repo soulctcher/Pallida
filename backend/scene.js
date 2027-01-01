@@ -5,7 +5,9 @@
     const w = innerWidth, h = innerHeight, parts = []
     let nodes = 0, chars = 0, reads = 0
     const crops = []
-    let partial = ""
+    // A simplified style can coexist with a real omission. Never let a
+    // later shadow or transform clear the reason a page is incomplete.
+    let partial = "", simplifiedEffects = false
     const viewport = {left:0,top:0,right:w,bottom:h}
     let clip = viewport
     const stop = reason => { throw reason }
@@ -88,7 +90,7 @@
         if (opacity===1 && solids.has(value)) return solids.get(value)
         if (!/^rgba?\(\d+, \d+, \d+(, [\d.]+)?\)$/.test(value)) {
             if (!forced) stop("effects")
-            partial="effects"
+            simplifiedEffects=true
             return "#333333"
         }
         const rgb = value.match(/[\d.]+/g).map(Number)
@@ -109,7 +111,8 @@
             p.kind==="text" && (!(p.size>0 && p.size<=256) || !(p.weight>=1 && p.weight<=1000)) ||
             p.stroke && !(p.thickness>0 && p.thickness<=256) || p.radius>65536)) {
             raster({left:p.x,top:p.y,right:p.x+p.w,bottom:p.y+p.h,width:p.w,height:p.h})
-            partial=p.kind==="text"?"typography":"effects"
+            if (p.kind==="text") partial="typography"
+            else simplifiedEffects=true
             return
         }
         if (clip!==viewport && p.kind==="rect") {
@@ -247,7 +250,8 @@
             }
             // Descend through a large styled wrapper in forced mode. Keep
             // the children's measured positions even if the effect is lost.
-            partial="effects"
+            if (s.backgroundImage.includes("url(")) partial="layout"
+            else simplifiedEffects=true
         }
         if (e.matches("li") && s.listStyleType !== "none")
             raster({left:r.left-28,top:r.top,right:r.left,bottom:r.top+parseFloat(s.fontSize)*1.6,width:28,height:24})
@@ -255,7 +259,8 @@
             const value = getComputedStyle(e,pseudo).content
             if (value !== "none" && value !== "normal" && value!=='""') {
                 if (!descend) {raster(r);return}
-                partial="effects"
+                // Generated content can include text that has no DOM node.
+                partial="layout"
             }
         }
         const scrollport = e !== document.documentElement && e !== document.body &&
@@ -279,7 +284,7 @@
                 if (!thickness) continue
                 if (s[k+"Style"] !== "solid") {
                     if (!descend) {raster(r);return}
-                    partial="effects"
+                    simplifiedEffects=true
                     continue
                 }
                 const c = color(s[k+"Color"])
@@ -331,6 +336,7 @@
         }
         const result={w,h,paper,parts:finish()}
         if (partial) result.partial=partial
+        if (simplifiedEffects) result.simplifiedEffects=true
         let data=JSON.stringify(result)
         // Retain useful output on very dense pages instead of discarding
         // the entire scene at the protocol's 60 KiB metadata limit.
