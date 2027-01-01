@@ -4,7 +4,6 @@
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
-import subprocess
 import tarfile
 
 from brand import ARTWORK, ROOT, artwork_key, dimensions, raster, select
@@ -44,11 +43,6 @@ def main():
             name = f"{role}-{width}x{height}{suffix}"
             (ARTWORK / name).write_bytes(raster(role, suffix, width, height))
             index[artwork_key(role, suffix, old)] = name
-    (ARTWORK / "icon.png").write_bytes(
-        subprocess.check_output(
-            ["rsvg-convert", "-w", "256", "-h", "256", ROOT / "ui/fox.svg"]
-        )
-    )
     sources = {
         name: sha256((ROOT / "ui" / name).read_bytes()).hexdigest()
         for name in ("fox.svg", "runtime-icons.svg")
@@ -57,7 +51,7 @@ def main():
         json.dumps(dict(sources=sources, images=index), sort_keys=True, indent=2) + "\n"
     )
     for path in ARTWORK.iterdir():
-        if path.name not in {*index.values(), "icon.png", "index.json"}:
+        if path.name not in {*index.values(), "index.json"}:
             print("Review unused artwork:", path)
 
 

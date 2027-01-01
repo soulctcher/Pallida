@@ -180,8 +180,8 @@ def packaged():
                 required.remove(item.name)
                 data = t.extractfile(item).read()
                 if item.name == "Pallida/icon.png":
-                    if data != (BUILD / "arm64/Pallida/icon.png").read_bytes():
-                        raise ValueError("AppLoad icon changed during packaging")
+                    if data != (ROOT / "ui/fox.svg").read_bytes():
+                        raise ValueError("AppLoad icon differs from the Pallida SVG")
                     continue
                 check_copy(Path(item.name).name, data)
                 if (

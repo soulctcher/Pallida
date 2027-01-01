@@ -12,7 +12,9 @@ cp manifest.json "$out/"
 cp LICENSE THIRD_PARTY_LICENSE "$out/"
 mkdir -p "$out/licenses/go"
 cp licenses/go/LICENSE licenses/go/PATENTS "$out/licenses/go/"
-install -m644 packaging/artwork/icon.png "$out/icon.png"
+# AppLoad looks for this exact filename. Its Qt Image loader detects SVG
+# content, so the launcher can use the same artwork as the browser.
+install -m644 ui/fox.svg "$out/icon.png"
 cat > build/resources.qrc <<'QRC'
 <RCC><qresource>
 <file alias="ui/AppLoadMain.qml">../ui/AppLoadMain.qml</file>
