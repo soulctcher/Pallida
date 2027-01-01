@@ -22,6 +22,9 @@ import (
 //go:embed scene.js
 var layoutFunction string
 
+//go:embed scene_revision.js
+var revisionFunction string
+
 // Bound the size of the QML object tree. Image allocation has a separate
 // budget based on live memory and decoded pixels, independent of count.
 const maxSceneParts = 260
@@ -48,6 +51,9 @@ type drawItem struct {
 	Underline bool    `json:"underline,omitempty"`
 	JPEG      string  `json:"jpeg,omitempty"`
 	Source    string  `json:"source,omitempty"`
+	Tile      uint64  `json:"tile,omitempty"`
+	digest    string
+	resident  int64
 }
 type pageScene struct {
 	Partial           string     `json:"partial,omitempty"`
@@ -57,6 +63,8 @@ type pageScene struct {
 	Paper             string     `json:"paper"`
 	Parts             []drawItem `json:"parts"`
 	Key               string     `json:"key"`
+	View              string     `json:"view,omitempty"`
+	transferred       int
 }
 type renderSample struct {
 	Mode    string `json:"mode"`
@@ -83,7 +91,7 @@ func (s *pageScene) valid() bool {
 	}
 	images, text := 0, 0
 	for _, p := range s.Parts {
-		if p.Source != "" || p.W <= 0 || p.H <= 0 || max(p.W, p.H) > 65536 || p.X < -65536 || p.Y < -65536 || p.X > float64(s.W) || p.Y > float64(s.H) {
+		if p.Source != "" || p.Tile != 0 && (p.Kind != "image" || p.JPEG != "") || p.W <= 0 || p.H <= 0 || max(p.W, p.H) > 65536 || p.X < -65536 || p.Y < -65536 || p.X > float64(s.W) || p.Y > float64(s.H) {
 			return false
 		}
 		switch p.Kind {
@@ -137,8 +145,7 @@ func (b *browser) sceneAllowed(msg *update) bool {
 		(strings.HasPrefix(msg.Address, "https://") || strings.HasPrefix(msg.Address, "http://"))
 }
 
-// Integrate with the existing isolated viewport query. Only cache the
-// function, never captured page content. The sandbox follows the document.
+// The isolated sandbox and its change counter follow the document.
 func (b *browser) layoutProbe(msg *update) string {
 	if !b.sceneAllowed(msg) {
 		return ""
@@ -148,10 +155,18 @@ func (b *browser) layoutProbe(msg *update) string {
 		install = "globalThis.pallidaLayout=" + layoutFunction + "\n"
 	}
 	forced := strconv.FormatBool(b.renderer == "native")
+	revision := ""
+	if b.renderer == "native" && b.tiles.send != nil {
+		if install != "" {
+			install += "globalThis.pallidaRevision ??= " + revisionFunction + "\n"
+		}
+		revision = "result.revision=globalThis.pallidaRevision?.()"
+	}
 	return `if (` + forced + ` || !editing && !reader) {
             const start=performance.now()
             ` + install + `
             result.scene=globalThis.pallidaLayout?.(` + forced + `)
+            ` + revision + `
             result.layoutMS=Math.round(performance.now()-start)
         }`
 }
@@ -159,6 +174,10 @@ func (b *browser) layoutProbe(msg *update) string {
 // Capture only visible raster regions. This uses the existing browser's
 // authenticated pixels, with no second HTTP request from the tablet UI.
 func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
+	return b.buildScene(msg, raw, nil)
+}
+
+func (b *browser) buildScene(msg *update, raw string, stream *imageStream) (*pageScene, string) {
 	if !b.sceneAllowed(msg) {
 		if msg.Private {
 			return nil, "private"
@@ -184,12 +203,21 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 	if len(raw) > 60<<10 || json.Unmarshal([]byte(raw), &s) != nil || !s.valid() {
 		return nil, "complex"
 	}
+	for _, p := range s.Parts {
+		if p.Tile != 0 || p.JPEG != "" {
+			return nil, "complex"
+		}
+	}
+	s.View = ""
 	var key maphash.Hash
 	key.SetSeed(sceneSeed)
 	key.WriteString(msg.Document)
 	key.WriteString(raw)
 	if b.renderer == "native" {
-		b.nativeImages(&s, &key)
+		if stream != nil {
+			stream.prepare(b, msg, &s, key.Sum64())
+		}
+		b.nativeImages(&s, &key, stream)
 	} else {
 		total := 0
 		for i := range s.Parts {
@@ -203,10 +231,24 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 				return nil, "images"
 			}
 			p.JPEG = data
-			key.WriteString(data)
+			key.WriteString(strconv.FormatUint(maphash.String(sceneSeed, data), 16))
+			key.WriteByte(0)
 		}
 	}
 	s.Key = strconv.FormatUint(key.Sum64(), 16)
+	if stream != nil && s.View != "" {
+		if !b.sameRevision(stream.revision) {
+			// Never splice old tiles into an image that changed mid-capture.
+			if stream.reusing || msg.Reader {
+				return nil, "changed"
+			}
+			s.View = ""
+		} else if prior := stream.last; prior != nil && s.View == prior.View && prior.Partial == "" && s.Partial != "" {
+			kept := *prior
+			kept.transferred = s.transferred
+			return &kept, ""
+		}
+	}
 	return &s, s.Partial
 }
 
@@ -215,6 +257,7 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 func (u *update) measureFrame(mode, reason string) {
 	size := base64.StdEncoding.DecodedLen(len(u.Frame))
 	if u.Scene != nil {
+		size += u.Scene.transferred
 		// Don't copy every base64 payload just to measure the frame.
 		meta := *u.Scene
 		meta.Parts = append([]drawItem(nil), meta.Parts...)
@@ -247,6 +290,7 @@ func (u *update) fingerprint(seed maphash.Seed) uint64 {
 	var h maphash.Hash
 	h.SetSeed(seed)
 	h.WriteString(u.Scene.Key)
+	h.WriteString(u.Scene.View)
 	h.WriteString(u.Frame)
 	return h.Sum64()
 }
@@ -319,7 +363,12 @@ func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) erro
 	quality := b.frameQuality()
 	start := time.Now()
 	var reason string
-	if b.renderer != "" {
+	if b.renderer == "native" && b.tiles.send != nil {
+		msg.Scene, reason = b.buildScene(msg, layout, &b.tiles)
+		if reason == "changed" {
+			return browserError("library changed")
+		}
+	} else if b.renderer != "" {
 		msg.Scene, reason = b.scene(msg, layout)
 	}
 	// Native is an explicit developer override. An unavailable layout is

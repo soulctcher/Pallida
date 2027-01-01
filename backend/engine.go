@@ -84,6 +84,7 @@ func (b *browser) capture() (update, error) {
 		Drawn, Received int64
 		Width, Height   int
 		Scene           string
+		Revision        string
 		LayoutMS        int64
 	}
 	times := ""
@@ -118,6 +119,7 @@ func (b *browser) capture() (update, error) {
 		return msg, err
 	}
 	quality := b.frameQuality()
+	b.tiles.revision = flags.Revision
 	if err = b.captureOutput(&msg, flags.Scene, flags.LayoutMS); err != nil {
 		return update{}, err
 	}
@@ -307,6 +309,13 @@ func runEngine(parent context.Context, home string) {
 		return
 	}
 	b.interrupt = interrupt
+	b.tiles.send = func(layer layerPacket) error {
+		if err := enc.Encode(engineReply{Layer: &layer}); err != nil {
+			cancel()
+			return err
+		}
+		return nil
+	}
 	b.jpegQuality = first.JPEGQuality
 	b.renderer = rendererMode(first.Developer, first.Renderer)
 	if first.Developer {
@@ -349,10 +358,10 @@ func runEngine(parent context.Context, home string) {
 	schedule(1100 * time.Millisecond)
 	// Allow lazy images and canvas readers a final repaint after an action.
 	settle := time.NewTimer(5 * time.Second)
-	var latePaint, loadCheck <-chan time.Time
+	var latePaint, loadCheck, retryImages <-chan time.Time
+	var retries imageRetries
 	defer settle.Stop()
-	// Retain only a fingerprint between frames. A full-quality screenshot
-	// can otherwise keep several megabytes of encoded data alive.
+	// Retain only fingerprints and drawing metadata between frames.
 	seed := maphash.MakeSeed()
 	var previous uint64
 	var lastCapture int64
@@ -408,6 +417,7 @@ func runEngine(parent context.Context, home string) {
 				continue
 			}
 			if cmd.navigates() {
+				b.tiles.last = nil
 				send(update{Status: "loading", Loading: true})
 				previous = 0
 			}
@@ -427,6 +437,10 @@ func runEngine(parent context.Context, home string) {
 				}
 				renderer := rendererMode(cmd.Developer, cmd.Renderer)
 				if b.jpegQuality != cmd.JPEGQuality || b.renderer != renderer {
+					b.tiles.last = nil
+					b.sceneDocument = ""
+					retryImages = nil
+					retries = imageRetries{}
 					b.jpegQuality = cmd.JPEGQuality
 					b.renderer = renderer
 					previous = 0
@@ -516,13 +530,19 @@ func runEngine(parent context.Context, home string) {
 				previous = 0
 			}
 			schedule(110 * time.Millisecond)
+			retryImages = nil
+			retries = imageRetries{}
 			settle.Reset(2200 * time.Millisecond)
 			if cmd.Op == "tap" {
 				latePaint = time.After(5600 * time.Millisecond)
 			}
 			if cmd.Op == "paint" || cmd.Op == "size" {
+				b.tiles.force = true
 				previous = 0
 			}
+		case <-retryImages:
+			retryImages = nil
+			schedule(0)
 		case <-firstDocument:
 			firstDocument = nil
 			tick = time.After(65 * time.Millisecond)
@@ -550,6 +570,13 @@ func runEngine(parent context.Context, home string) {
 				continue
 			}
 			failures = 0
+			b.tiles.force = false
+			if !u.Scene.hasGaps() {
+				retries = imageRetries{}
+				retryImages = nil
+			} else if retryImages == nil {
+				retryImages = retries.schedule(u.Scene)
+			}
 			if u.Address != "" {
 				firstDocument = nil
 			}
@@ -564,6 +591,10 @@ func runEngine(parent context.Context, home string) {
 			} else {
 				previous = fingerprint
 				lastCapture = u.captureMS
+				b.tiles.last = nil
+				if u.Scene != nil && u.Scene.View != "" {
+					b.tiles.last = u.Scene
+				}
 			}
 			send(u)
 			// Cover missed completion notifications during browser-window changes.

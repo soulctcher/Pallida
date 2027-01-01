@@ -60,6 +60,7 @@ type browser struct {
 	jpegQuality                     int
 	renderer                        string
 	sceneDocument                   string
+	tiles                           imageStream
 	renderPercent                   int
 	firstDocument                   chan struct{}
 	responses                       chan response

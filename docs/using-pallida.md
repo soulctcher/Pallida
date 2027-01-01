@@ -72,7 +72,7 @@ Turn on **Settings → Appearance → Bookmarks Toolbar** or press **Ctrl+Shift+
 
 Open the main menu and look just below **Zoom**. Both settings start on **Automatic**. The menu shows the percentage in use. Your choices apply immediately and stay in effect when you reopen Pallida.
 
-- **Image quality** controls JPEG compression for the whole page, including text. **Automatic** uses 93% at normal zoom or below and 100% when you zoom in. Pick 50%, 75%, 93% or 100% to keep one quality at every zoom level. Lower values produce smaller images. Try 100% for fine print and illustrations.
+- **Image quality** controls JPEG compression. **Automatic** uses 93% at normal zoom or below and 100% when you zoom in. Choose 50%, 75%, 93% or 100% for a fixed quality, or choose **Custom quality…** and enter a whole number from 1 to 100. Pallida keeps your last custom value alongside the presets, including in **Page display**. Lower values produce smaller images. This setting leaves native text and the viewport size unchanged.
 - **Render resolution** sets how much of the page fits on screen. Choose 33%, 50%, 75% or 100% of the available width and height. Each choice lists its pixel dimensions. At 100%, the site gets twice the width and height it gets at 50%. You see more content, text gets smaller and some sites switch to a wider layout. Use **Zoom** to enlarge text.
 - **Automatic** resolution keeps the layout at a comfortable size and draws at 50% with the toolbar visible or 100% in Full Screen. A fixed choice changes the layout in both views.
 
@@ -107,7 +107,7 @@ Open **Settings → Developer Options → Rendering engine**. Changing the engin
 
 **Native QML never switches to Standard automatically.** It can simplify shadows, gradients and other visual effects while keeping text and images. The status bar still shows **Native QML** in that case. If content is missing, the status bar shows **Partial QML**.
 
-- Large images can appear in several pieces. If memory is low, Pallida marks the pieces it skipped. Tap a **Retry** marker to redraw the page without reloading it. Small markers show an ×.
+- Pallida handles large images in pieces. When memory runs low, it marks missing pieces and tries again automatically. If the page is unchanged, Pallida can keep the pieces already shown and fill in the gaps. Tap **Retry** to try again without reloading. Small markers show an ×.
 - **Image failed to load** means the browser could not load the image from the site. Use **Reload** to request the page again.
 - Private pages, protected forms and layouts with no usable content show an explanation. **Retry** tries Native QML again. **Use Standard** changes your saved engine choice and redraws the same page.
 

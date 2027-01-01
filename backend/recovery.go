@@ -15,7 +15,8 @@ import (
 // AppLoad response, command line, preferences or a session file.
 type engineReply struct {
 	update
-	Resume string `json:"resume,omitempty"`
+	Resume string       `json:"resume,omitempty"`
+	Layer  *layerPacket `json:"layer,omitempty"`
 }
 
 type session struct {

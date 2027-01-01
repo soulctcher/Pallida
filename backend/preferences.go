@@ -32,6 +32,7 @@ type preferences struct {
 	ShowResolution   bool   `json:"showResolution"`
 	ShowZoom         bool   `json:"showZoom"`
 	JPEGQuality      int    `json:"jpegQuality"`
+	CustomJPEG       int    `json:"customJPEG,omitempty"`
 	RenderPercent    int    `json:"renderPercent"`
 	Folder           string `json:"folder"`
 	FolderName       string `json:"folderName,omitempty"`
@@ -102,11 +103,11 @@ func validLayout(layout string) bool {
 
 // Zero selects the automatic zoom-dependent quality.
 func validJPEGQuality(q int) bool {
-	switch q {
-	case 0, 50, 75, 93, 100:
-		return true
-	}
-	return false
+	return q >= 0 && q <= 100
+}
+
+func customQuality(q int) bool {
+	return validJPEGQuality(q) && q != 0 && q != 50 && q != 75 && q != 93 && q != 100
 }
 
 func validRenderPercent(percent int) bool {
@@ -138,6 +139,11 @@ func loadPreferences(dir, home string) preferences {
 	}
 	if !validJPEGQuality(pref.JPEGQuality) {
 		pref.JPEGQuality = 0
+	}
+	if customQuality(pref.JPEGQuality) {
+		pref.CustomJPEG = pref.JPEGQuality
+	} else if !customQuality(pref.CustomJPEG) {
+		pref.CustomJPEG = 0
 	}
 	if !validRenderPercent(pref.RenderPercent) {
 		pref.RenderPercent = 0
@@ -192,10 +198,13 @@ func (p *preferences) save(dir string, cmd command) update {
 			}
 			next.RenderPercent = cmd.Delta
 		case "setJPEGQuality":
-			if !validJPEGQuality(cmd.Delta) {
-				return update{Error: "Choose a listed image quality."}
+			if !validJPEGQuality(cmd.Delta) || cmd.Value == "custom" && cmd.Delta == 0 {
+				return update{Error: "Enter a whole number from 1 to 100."}
 			}
 			next.JPEGQuality = cmd.Delta
+			if customQuality(cmd.Delta) {
+				next.CustomJPEG = cmd.Delta
+			}
 		case "setDisplay":
 			if cmd.Fields == nil || (cmd.Value != "on" && cmd.Value != "off") {
 				return update{Error: "Choose a display setting."}

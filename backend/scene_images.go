@@ -6,6 +6,7 @@ import (
 	"hash/maphash"
 	"image/jpeg"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -56,7 +57,7 @@ func (p *drawItem) skip(reason string) {
 
 // Native-only path. Reserve a slot for every remaining drawing command.
 // A failed tile can never evict a later text run or force a viewport shot.
-func (b *browser) nativeImages(s *pageScene, key *maphash.Hash) {
+func (b *browser) nativeImages(s *pageScene, key *maphash.Hash, stream *imageStream) {
 	original := s.Parts
 	s.Parts = make([]drawItem, 0, len(original))
 	spare := maxSceneParts - len(original)
@@ -64,7 +65,18 @@ func (b *browser) nativeImages(s *pageScene, key *maphash.Hash) {
 	if scale <= 0 {
 		scale = 1
 	}
-	var spent int64
+	var spent, retained int64
+	if stream != nil {
+		for _, p := range original {
+			retained += p.resident
+		}
+		b.trimForImages(original, scale)
+	}
+	// Reused files and surfaces are already reflected in live memory. They
+	// still count against the hard limit on the whole displayed scene.
+	remaining := func() int64 {
+		return min(maxSceneMemory-retained, b.memory.imageRoom()) - spent
+	}
 	var deferred string
 	var capture func(drawItem, bool)
 	capture = func(p drawItem, retry bool) {
@@ -74,7 +86,7 @@ func (b *browser) nativeImages(s *pageScene, key *maphash.Hash) {
 			s.Parts = append(s.Parts, p)
 			return
 		}
-		room := b.memory.imageRoom() - spent
+		room := remaining()
 		pixels := int64(math.Ceil(p.W*scale) * math.Ceil(p.H*scale))
 		// Leave room for a noisy, high-quality JPEG and the browser's
 		// transient surface. Recheck the actual allocation after the call.
@@ -108,13 +120,27 @@ func (b *browser) nativeImages(s *pageScene, key *maphash.Hash) {
 				}
 				reason = "capture"
 			} else {
-				cost := imageCost(size, int64(len(data)))
-				if size <= 4100000 && cost <= room && cost <= b.memory.imageRoom()-spent {
-					spent += cost
-					p.JPEG = data
-					key.WriteString(data)
-					s.Parts = append(s.Parts, p)
-					return
+				peak := imageCost(size, int64(len(data)))
+				if size <= 4100000 && peak <= room && peak <= remaining() {
+					p.digest = strconv.FormatUint(maphash.String(sceneSeed, data), 16)
+					if stream == nil {
+						spent += peak
+						p.JPEG = data
+					} else {
+						cost := storedCost(size, int64(len(data)))
+						if stream.put(&p, data, cost) != nil {
+							reason, deferred = "capture", "capture"
+						} else {
+							spent += cost
+							s.transferred += base64.StdEncoding.DecodedLen(len(data))
+						}
+					}
+					if p.JPEG != "" || p.Tile != 0 {
+						key.WriteString(p.digest)
+						key.WriteByte(0)
+						s.Parts = append(s.Parts, p)
+						return
+					}
 				}
 			}
 		}
@@ -124,7 +150,11 @@ func (b *browser) nativeImages(s *pageScene, key *maphash.Hash) {
 		s.Parts = append(s.Parts, p)
 	}
 	for _, p := range original {
-		if p.Kind == "image" {
+		if p.Tile != 0 {
+			key.WriteString(p.digest)
+			key.WriteByte(0)
+			s.Parts = append(s.Parts, p)
+		} else if p.Kind == "image" {
 			capture(p, true)
 		} else {
 			s.Parts = append(s.Parts, p)

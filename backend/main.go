@@ -280,6 +280,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 	}()
 	seq := 0
 	var layers [3]int
+	tiles := layerStore{dir: dir}
 	privateFrames := false
 	disk, root := base, libraryRoot
 	if runtime.GOARCH != "arm64" {
@@ -520,7 +521,16 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 			if !ok || reply.Fatal {
 				return errors.New("engine exited")
 			}
+			if reply.Layer != nil {
+				if options.Developer && options.Renderer == "native" {
+					tiles.stage(*reply.Layer)
+				}
+				continue
+			}
 			msg := reply.update
+			if msg.Scene == nil || msg.Frame != "" || !options.Developer || options.Renderer != "native" {
+				tiles.discard()
+			}
 			// Only the host can supply native bindings, options and file URLs.
 			msg.Options = nil
 			msg.Library = nil
@@ -568,7 +578,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				seq++
 				removeScene(dir, seq-3, layers[seq%3])
 				layers[seq%3] = 0
-				if msg.Scene != nil {
+				if msg.Scene != nil && msg.Frame != "" {
 					for _, p := range msg.Scene.Parts {
 						if p.Kind == "image" {
 							layers[seq%3]++
@@ -576,8 +586,19 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 					}
 				}
 			}
-			if err := frameFile(dir, seq, &msg); err != nil {
+			if msg.Scene != nil && msg.Frame == "" {
+				msg.Image = ""
+				if err := tiles.present(&msg); err != nil {
+					return err
+				}
+				tiles.discard()
+				if seq > 3 {
+					os.Remove(filepath.Join(dir, fmt.Sprintf("%d.jpg", seq-3)))
+				}
+			} else if err := frameFile(dir, seq, &msg); err != nil {
 				return err
+			} else if msg.Image != "" || msg.SceneIssue != "" || msg.Private {
+				tiles.advance(nil, "")
 			}
 			if err := sendPacket(c, msg); err != nil {
 				return nil

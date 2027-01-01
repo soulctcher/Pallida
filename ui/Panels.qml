@@ -21,6 +21,7 @@ Item {
     }
     property var identity:({})
     property string originMode:""
+    property string qualityParent:"jpegQuality"
     property var context:({})
     property var pendingDownloads:[]
     property string chooseFrom:""
@@ -293,6 +294,7 @@ Item {
         case "destination":return chooseFrom==="prompt"?"downloads":chooseFrom||"settings"
         case "newDestination":return "destination"
         case "jpegQuality":case "renderPercent":return "menu"
+        case "customQuality":return qualityParent
         case "renderer":return "settings"
         case "engines":case "home":case "cookies":case "clear":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
@@ -334,6 +336,7 @@ Item {
 
     function open(name) {
         const from = mode
+        if (name==="customQuality") qualityParent=from
         if (from==="linkedPDF" && fetchingPDF) cancelTransfer()
         menuFocus = null
         if(name && shell.finding) shell.hideFind()
@@ -613,6 +616,7 @@ Item {
                     case "context":return contextMenu
                     case "linkedPDF":return linkedPDF
                     case "jpegQuality":case "renderPercent":return imageOptions
+                    case "customQuality":return qualityForm
                     case "displayMenu":return displayMenu
                     case "markMenu":return markMenu
                     case "historyMenu":return historyMenu
@@ -1601,7 +1605,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Rule {}
             Caption {
                 topPadding:9*panes.u;bottomPadding:9*panes.u
-                text:picker.jpeg?"JPEG quality affects the whole page, including text. Higher quality preserves more detail but sends a larger image.":
+                text:picker.jpeg?"Higher JPEG quality preserves more detail but sends larger images.":
                      "Higher resolutions fit more of the page on screen and make text smaller. Use Zoom to enlarge it."
             }
             Repeater {
@@ -1617,6 +1621,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                             case 75:return "Smaller image with moderate detail"
                             case 93:return "High quality for everyday reading"
                             case 100:return "Most detail for fine print and illustrations"
+                            default:return "Custom quality"
                             }
                         }
                         if (!modelData) return "50% normally, 100% in Full Screen"
@@ -1627,12 +1632,43 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                     onClicked:panes.load(picker.jpeg?"setJPEGQuality":"setRenderPercent","",modelData)
                 }
             }
+            Entry {visible:picker.jpeg;label:"Custom quality…";tail:"›";submenu:"customQuality";onClicked:panes.open(submenu)}
             Rule {}
             Caption {
                 topPadding:9*panes.u
                 text:picker.jpeg?"A fixed quality applies at every zoom level.":
                      "Automatic keeps the same text size in Full Screen. A fixed percentage sets the page width and height in both views."
             }
+        }
+    }
+    Component {
+        id:qualityForm
+        Column {
+            spacing:10*panes.u
+            function advance() {
+                const text=quality.input.text.trim()
+                if (!/^[0-9]{1,3}$/.test(text) || Number(text)<1 || Number(text)>100) {
+                    panes.alert="Enter a whole number from 1 to 100."
+                    quality.input.selectAll()
+                    return
+                }
+                panes.shell.keyboardOpen=false
+                panes.load("setJPEGQuality","custom",Number(text))
+            }
+            Heading {title:"Custom image quality";backButton:true}
+            Field {
+                id:quality
+                label:"JPEG quality (%)"
+                input.objectName:"customJPEG"
+                input.inputMethodHints:Qt.ImhDigitsOnly|Qt.ImhNoPredictiveText
+                Component.onCompleted: {
+                    input.text=String(panes.shell.options.customJPEG || panes.shell.jpegQuality)
+                    focusInput()
+                    input.selectAll()
+                }
+            }
+            Caption {text:"Choose 1 to 100. Pallida keeps your last custom percentage alongside the presets."}
+            Choices {accept:"Apply";onAccepted:parent.advance();onCancelled:panes.open(panes.qualityParent)}
         }
     }
     component DisplayChoices: Grid {
@@ -1648,7 +1684,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Button {
                 required property int modelData
                 width:(panes.inner-choices.spacing*(choices.columns-1))/choices.columns
-                label:modelData?modelData+"%":"Auto"
+                label:modelData===-1?"Edit…":modelData?modelData+"%":"Auto"
                 title:choices.name+" "+label
                 selected:choices.current===modelData
                 onTapped:choices.picked(modelData)
@@ -1663,8 +1699,8 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Rule {}
             Caption {text:"Image quality";font.weight:Font.DemiBold}
             DisplayChoices {
-                name:"JPEG";levels:panes.shell.jpegChoices;current:panes.shell.options.jpegQuality||0
-                onPicked:value=>panes.load("setJPEGQuality","",value)
+                name:"JPEG";levels:panes.shell.jpegChoices.concat([-1]);current:panes.shell.options.jpegQuality||0
+                onPicked:value=>value===-1?panes.open("customQuality"):panes.load("setJPEGQuality","",value)
             }
             Caption {text:"Render resolution";font.weight:Font.DemiBold}
             DisplayChoices {

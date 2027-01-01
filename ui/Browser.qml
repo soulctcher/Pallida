@@ -182,7 +182,15 @@ Rectangle {
     }
     property int tabs: 1
     property int zoom: 100
-    readonly property var jpegChoices: [0,50,75,93,100]
+    readonly property var jpegChoices: {
+        const values = [0,50,75,93,100]
+        const custom = options.customJPEG || options.jpegQuality
+        if (custom > 0 && custom <= 100 && !values.includes(custom)) {
+            values.push(custom)
+            values.sort((a,b)=>a-b)
+        }
+        return values
+    }
     readonly property var renderChoices: [0,33,50,75,100]
     readonly property int jpegQuality: options.jpegQuality || (zoom>100?100:93)
     readonly property bool fixedRender: !!options.renderPercent
