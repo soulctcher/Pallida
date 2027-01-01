@@ -64,6 +64,9 @@ Rectangle {
             case "find":
                 p.beginPath();p.arc(11.5,11.5,8,0,Math.PI*2);p.stroke();line([17.5,17.5,25,25]);break
             case "folder":line([2,7,2,5,11,5,14,8,26,8,26,23,2,23,2,7]);break
+            case "copy":
+                line([5,20,3,20,3,3,18,3,18,5]);p.strokeRect(9,9,15,16)
+                line([13,14,20,14]);line([13,19,18,19]);break
             case "secure":
             case "insecure":
                 line([14,2,24,6,24,13,22,18,18,23,14,26,10,23,6,18,4,13,4,6,14,2])

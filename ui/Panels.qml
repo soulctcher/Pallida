@@ -74,6 +74,7 @@ Item {
     }
     Timer {id:promptTimer;interval:600;repeat: true;running:panes.pendingDownloads.length>0;onTriggered:panes.promptDownload()}
     readonly property bool dropdown: mode === "menu" || mode === "help" || mode === "more"
+    readonly property bool contextActions: mode==="context" || mode==="markMenu" || mode==="historyMenu" || mode==="tabMenu"
     property Item menuFocus: null
     property bool keyboardMode: false
     property var returnPoints: []
@@ -706,7 +707,8 @@ Item {
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            x: (entry.symbol || entry.mark ? 44 : 7)*panes.u
+            // Long-press actions share one label column, including iconless rows.
+            x: (panes.contextActions || entry.symbol || entry.mark ? 44 : 7)*panes.u
             width: entry.width - x - rightLabel.width - 12*panes.u
             Caption { width:parent.width; text:entry.label; font.pixelSize:17*panes.u; maximumLineCount:1; wrapMode:Text.NoWrap }
             Caption { width:parent.width; visible:!!entry.caption; text:entry.caption; font.pixelSize:14*panes.u; color:"#484848"; maximumLineCount:1; wrapMode:Text.NoWrap }
@@ -1237,7 +1239,7 @@ Item {
             Entry {visible:!!panes.context.link;label:"Open Link in New Tab";symbol:"new";onClicked:panes.target("link","new")}
             Entry {visible:!!panes.context.link;label:"Open Link in New Private Window";symbol:"private";onClicked:panes.target("link","private")}
             Entry {visible:!!panes.context.link;label:"Bookmark Link";symbol:"star";onClicked:panes.target("link","bookmark")}
-            Entry {visible:!!panes.context.link;label:"Copy Link";onClicked:panes.target("link","copy")}
+            Entry {visible:!!panes.context.link;label:"Copy Link";symbol:"copy";onClicked:panes.target("link","copy")}
             Entry {
                 visible:!!panes.context.pdfName
                 label:"Save PDF to My files…";symbol:"folder";submenu:"linkedPDF"
@@ -1248,15 +1250,15 @@ Item {
             }
             Entry {visible:!!panes.context.link;label:"Save Link As…";symbol:"downloads";onClicked:panes.target("link","download")}
             Rule {visible:!!panes.context.link&&!!panes.context.image}
-            Entry {visible:!!panes.context.image;label:"Open Image in New Tab";onClicked:panes.target("image","new")}
+            Entry {visible:!!panes.context.image;label:"Open Image in New Tab";symbol:"new";onClicked:panes.target("image","new")}
             Entry {visible:!!panes.context.image;label:"Save Image As…";symbol:"downloads";onClicked:panes.target("image","download")}
-            Entry {visible:!!panes.context.image;label:"Copy Image Link";onClicked:panes.target("image","copy")}
-            Entry {visible:parent.selected;label:"Copy Selected Text";onClicked:{panes.shell.copyText(panes.context.selection);panes.close()}}
-            Entry {visible:parent.selected;label:"Search with "+panes.shell.provider;onClicked:panes.shell.action("search",panes.context.selection)}
+            Entry {visible:!!panes.context.image;label:"Copy Image Link";symbol:"copy";onClicked:panes.target("image","copy")}
+            Entry {visible:parent.selected;label:"Copy Selected Text";symbol:"copy";onClicked:{panes.shell.copyText(panes.context.selection);panes.close()}}
+            Entry {visible:parent.selected;label:"Search with "+panes.shell.provider;symbol:"find";onClicked:panes.shell.action("search",panes.context.selection)}
             Entry {visible:parent.plain;label:"Back";symbol:"back";onClicked:panes.shell.action("back")}
             Entry {visible:parent.plain;label:"Forward";symbol:"forward";onClicked:panes.shell.action("forward")}
             Entry {visible:parent.plain;label:"Reload";symbol:"reload";onClicked:panes.shell.action("reload")}
-            Entry {visible:parent.plain && !!panes.shell.address;label:"Copy Page Link";onClicked:panes.target("page","copy",panes.shell.documentKey)}
+            Entry {visible:parent.plain && !!panes.shell.address;label:"Copy Page Link";symbol:"copy";onClicked:panes.target("page","copy",panes.shell.documentKey)}
             Entry {visible:parent.plain && panes.shell.address.startsWith("https://");label:panes.shell.star?"Edit bookmark":"Bookmark this page";symbol:"star";onClicked:panes.bookmark()}
             Entry {visible:parent.plain;label:"Find in Page";symbol:"find";onClicked:panes.shell.showFind()}
             Entry {visible:parent.plain;label:"Save as PDF";symbol:"print";onClicked:panes.open("print")}
@@ -1271,7 +1273,7 @@ Item {
             Entry {label:panes.chosen.folder?"Open Folder":"Open Bookmark";onClicked:panes.openSaved(panes.chosen)}
             Entry {visible:!panes.chosen.folder;label:"Open in New Tab";symbol:"new";onClicked:panes.target("bookmark","new",panes.chosen.guid)}
             Entry {visible:!panes.chosen.folder;label:"Open in New Private Window";symbol:"private";onClicked:panes.target("bookmark","private",panes.chosen.guid)}
-            Entry {visible:!panes.chosen.folder;label:"Copy Link";onClicked:panes.target("bookmark","copy",panes.chosen.guid)}
+            Entry {visible:!panes.chosen.folder;label:"Copy Link";symbol:"copy";onClicked:panes.target("bookmark","copy",panes.chosen.guid)}
             Rule {}
             Entry {label:panes.chosen.folder?"Edit Folder":"Edit Bookmark";onClicked:panes.load("getBookmark",panes.chosen.guid)}
             Entry {label:"Move Up";visible:!panes.ordering&&!panes.query;onClicked:panes.load("moveBookmark",panes.chosen.guid,panes.listing.page,{name:"up"})}
@@ -1289,7 +1291,7 @@ Item {
             Rule {}
             Entry {label:"Open in New Tab";symbol:"new";onClicked:panes.target("history","new",panes.chosen.key)}
             Entry {label:"Open in New Private Window";symbol:"private";onClicked:panes.target("history","private",panes.chosen.key)}
-            Entry {label:"Copy Link";onClicked:panes.target("history","copy",panes.chosen.key)}
+            Entry {label:"Copy Link";symbol:"copy";onClicked:panes.target("history","copy",panes.chosen.key)}
             Entry {label:"Bookmark Page";symbol:"star";onClicked:panes.target("history","bookmark",panes.chosen.key)}
             Entry {label:"Remove from history";onClicked:panes.open("removeHistory")}
         }
@@ -1302,7 +1304,7 @@ Item {
             Entry {label:"Switch to Tab";onClicked:panes.shell.action("switchTab",panes.chosen.id)}
             Entry {label:"Duplicate Tab";symbol:"tabs";onClicked:panes.target("tab","duplicate",panes.chosen.id)}
             Entry {label:"Bookmark Tab";symbol:"star";onClicked:panes.target("tab","bookmark",panes.chosen.id)}
-            Entry {label:"Copy Link";onClicked:panes.target("tab","copy",panes.chosen.id)}
+            Entry {label:"Copy Link";symbol:"copy";onClicked:panes.target("tab","copy",panes.chosen.id)}
             Entry {label:"New Tab";symbol:"new";onClicked:panes.shell.action("newTab")}
             Entry {label:"Close Tab";enabled:panes.shell.tabs>1;symbol:"close";onClicked:panes.shell.action("closeTab",panes.chosen.id)}
         }
