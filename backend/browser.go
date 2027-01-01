@@ -65,6 +65,7 @@ type browser struct {
 	version, buildID, star, lastURL string
 	known                           map[string]bool
 	target                          *contextTarget
+	linkedPDF                       *linkedPDF
 	downloads                       string
 }
 
@@ -131,6 +132,9 @@ func startBrowser(ctx context.Context, profile string) (*browser, func(), error)
 		case <-time.After(5 * time.Second):
 			cmd.Process.Kill()
 			<-done
+		}
+		if b != nil {
+			b.clearLinkedPDF()
 		}
 	}
 	timeout := time.After(55 * time.Second)

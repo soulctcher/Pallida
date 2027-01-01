@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/url"
+	"path"
 	"strings"
 )
 
@@ -38,13 +39,29 @@ type matchCount struct {
 
 type pageContext struct {
 	Link      string `json:"link,omitempty"`
+	PDFName   string `json:"pdfName,omitempty"`
 	Image     string `json:"image,omitempty"`
 	Text      string `json:"text,omitempty"`
 	Selection string `json:"selection,omitempty"`
 }
 
 type contextTarget struct {
-	tab, document, link, image, title string
+	tab, document, link, image, title, pdfName string
+}
+
+// A name or MIME hint identifies a candidate, not proof of a PDF.
+func pdfLinkName(link, suggested string) string {
+	if !validURL(link) {
+		return ""
+	}
+	u, _ := url.Parse(link)
+	for _, value := range []string{u.Path, suggested} {
+		name := path.Base(strings.ReplaceAll(value, "\\", "/"))
+		if len(name) > 4 && strings.EqualFold(path.Ext(name), ".pdf") {
+			return pdfTitle(name) + ".pdf"
+		}
+	}
+	return ""
 }
 
 //go:embed hit.js
@@ -74,8 +91,9 @@ func (b *browser) hit(cmd command) (update, error) {
 	}
 	link, lhost := safe(raw.Link)
 	image, ihost := safe(raw.Image)
-	b.target = &contextTarget{tab: b.tab, document: cmd.Value, link: link, image: image, title: raw.Text}
-	return update{Status: "context", Context: &pageContext{Link: lhost, Image: ihost, Text: raw.Text, Selection: raw.Selection}}, nil
+	name := pdfLinkName(link, raw.PDFName)
+	b.target = &contextTarget{tab: b.tab, document: cmd.Value, link: link, image: image, title: raw.Text, pdfName: name}
+	return update{Status: "context", Context: &pageContext{Link: lhost, Image: ihost, Text: raw.Text, Selection: raw.Selection, PDFName: name}}, nil
 }
 
 func (b *browser) targetAction(cmd command) (update, error) {

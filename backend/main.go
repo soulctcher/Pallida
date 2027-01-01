@@ -436,7 +436,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					return err
 				}
 				continue
-			case "print", "importDownload":
+			case "print", "importDownload", "importLinkedPDF":
 				if printing || pending != nil {
 					if err := reject("A PDF is already being saved."); err != nil {
 						return err
@@ -445,7 +445,11 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				}
 				index, err := scanLibrary(root, time.Time{})
 				var found bool
-				target, found = index.target(options.Folder)
+				folder := options.Folder
+				if control.Op == "importLinkedPDF" {
+					folder = control.Value
+				}
+				target, found = index.target(folder)
 				if err != nil || !found {
 					if err := reject("Choose an available PDF folder in Settings."); err != nil {
 						return err

@@ -2,6 +2,7 @@
 
 ## 0.7.2
 
+- Hold a PDF link and choose **Save PDF to My files…**. Confirm the folder to save the original document without opening the viewer or keeping a copy in Downloads.
 - Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page activity. Full Screen keeps the entire display for the page.
 - Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Enable Load, Render and Total individually or review local page timings and session events. All three timers start off.
 

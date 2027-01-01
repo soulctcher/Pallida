@@ -176,6 +176,12 @@ func explain(e error) string {
 		return "Only one tab is open."
 	case "pdf":
 		return "Could not create this PDF. Try the visible area or a shorter page."
+	case "library pdfsize":
+		return "This PDF exceeds the 64 MiB limit."
+	case "library pdffile":
+		return "The link did not return a complete PDF. Check whether you need to sign in."
+	case "library pdftransfer":
+		return "Could not download the PDF. Check the link and try again."
 	case "library download":
 		return "This download is unavailable. Refresh the list and try again."
 	case "invalid viewport":
@@ -398,6 +404,16 @@ func runEngine(parent context.Context, home string) {
 				if u.Status == "loading" {
 					previous = ""
 				}
+			case "fetchPDF", "pollPDF", "cancelPDF", "importLinkedPDF":
+				u, err := b.pdfLinkAction(cmd.Op)
+				if err != nil {
+					if !handle(err, false) {
+						return
+					}
+				} else if u.Status != "" {
+					send(u)
+				}
+				continue
 			case "moveDownload", "history", "openHistory", "openSuggestion", "removeHistory", "downloads", "pauseDownload", "resumeDownload", "cancelDownload", "forgetDownload", "deleteDownload", "clearDownloads", "startDownload", "viewDownload", "importDownload", "print":
 				u, err := b.tools(cmd)
 				if err != nil {

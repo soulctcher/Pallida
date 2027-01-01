@@ -19,10 +19,13 @@
     const picture=element.closest("img")
     const trim = s => (s||"").replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g," ").trim()
     const link=anchor?.href
+    const suggested=trim(anchor?.getAttribute("download")).slice(0,150)
+    const pdfType=/^application\/pdf(?:;|$)/i.test(trim(anchor?.getAttribute("type")))
     const image=picture?.currentSrc || picture?.src
     const selection=doc.getSelection()
     return JSON.stringify({
         link:typeof link === "string" && link.length<=2048 ? link : "",
+        pdfName:/\.pdf$/i.test(suggested)?suggested:pdfType?"Document.pdf":"",
         image:image?.length<=2048? image : "",
         text:trim(picture?.alt || anchor?.innerText).slice(0,120),
         selection:selection?.containsNode(element,true)?trim(selection.toString()).slice(0,300):""

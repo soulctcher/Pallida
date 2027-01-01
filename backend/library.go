@@ -117,25 +117,36 @@ type pdfImport struct {
 	since                 time.Time
 }
 
-func stagePDF(dir string, msg update, target string) (*pdfImport, update) {
-	data, err := base64.StdEncoding.DecodeString(msg.PDF)
-	if err != nil || len(data) > 64<<20 || !bytes.HasPrefix(data, []byte("%PDF-")) || !bytes.Contains(data[max(0, len(data)-4096):], []byte("%%EOF")) {
-		return nil, update{Error: "Invalid PDF or larger than 64 MB."}
+func pdfTitle(title string) string {
+	if strings.EqualFold(filepath.Ext(title), ".pdf") {
+		title = title[:len(title)-4]
 	}
 	name := strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || strings.ContainsRune("/\\:*?\"<>|", r) {
 			return ' '
 		}
 		return r
-	}, msg.Title)
-	name = strings.Trim(strings.TrimSuffix(name, ".pdf"), ". ")
+	}, title)
+	name = strings.Trim(name, ". ")
 	if name == "" {
 		name = "Pallida"
 	}
 	for len(name) > 125 {
 		name = string([]rune(name)[:len([]rune(name))-1])
 	}
-	name += " " + time.Now().Format("2006-01-02 15.04.05.000")
+	return name
+}
+
+func validPDF(data []byte) bool {
+	return len(data) <= 64<<20 && bytes.HasPrefix(data, []byte("%PDF-")) && bytes.Contains(data[max(0, len(data)-4096):], []byte("%%EOF"))
+}
+
+func stagePDF(dir string, msg update, target string) (*pdfImport, update) {
+	data, err := base64.StdEncoding.DecodeString(msg.PDF)
+	if err != nil || !validPDF(data) {
+		return nil, update{Error: "Invalid PDF or larger than 64 MiB."}
+	}
+	name := pdfTitle(msg.Title) + " " + time.Now().Format("2006-01-02 15.04.05.000")
 	path := filepath.Join(dir, name+".pdf")
 	if err = os.WriteFile(path, data, 0600); err != nil {
 		return nil, update{Error: "Could not stage the PDF. Check free space."}

@@ -89,6 +89,14 @@ The logs omit URLs, page titles, form data and private browsing. Use **Clear log
 - Closing the last private tab discards that session's cookies and site storage. Private pages stay out of browsing history. Bookmarks, downloads, saved PDFs and settings changes persist. Private browsing does not hide network activity.
 - **History** or **Ctrl+H** lists visited web pages, newest first. Tap a page to reopen it. The row's × removes visits to that address after confirmation. **Clear browsing history** removes all visits after confirmation.
 
+## Save a linked PDF
+
+Hold an HTTPS link with your finger or Marker and choose **Save PDF to My files…**. Check the filename and site, tap **Save to** if you want a different folder, then tap **Save**. The folder choice applies only to this file. You can cancel during the download.
+
+Pallida saves the original document without opening the viewer or leaving a copy in Downloads. The limit is 64 MiB. Documents saved in My files can sync with your account, even when saved from a private tab.
+
+The shortcut appears when the link address or suggested filename ends in `.pdf` or the site labels the link as a PDF. Otherwise, try **Save Link As…**, open **Downloads**, select the completed PDF and choose **Save to My files**. This route keeps the download.
+
 ## Save as PDF
 
 Choose **Menu → Save as PDF** or press **Ctrl+P**. **Visible area** saves the current page image at the current scroll position on one sheet, excluding the toolbar. Full Screen gives a higher resolution image. **Whole page** uses the site’s print layout and paginates the document. Websites can change or hide content when printed. Content that a site has not loaded yet may be absent.

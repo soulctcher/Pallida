@@ -260,6 +260,18 @@ Item {
     property int tabPage:0
     property bool printing:false
     readonly property string folderLabel:shell.options.folder ? (shell.options.folderName || "Choose another folder") : "Pallida PDFs"
+    property var linkDestination: ({})
+    property bool fetchingPDF:false
+    property string pdfProgress:""
+    function cancelTransfer() {
+        pdfPoll.stop()
+        fetchingPDF=false
+        shell.request({op:"cancelPDF"})
+    }
+    Timer {
+        id:pdfPoll; interval:550
+        onTriggered:if (panes.fetchingPDF) panes.shell.request({op:"pollPDF"})
+    }
 
     function customize(parentPage) {
         customizeParent=parentPage
@@ -283,6 +295,7 @@ Item {
         case "passwords":return settingsPasswords?"settings":""
         case "customize":return customizeParent
         case "folders":return folderParent
+        case "linkedPDF":return "context"
         case "removeHistory":return "history"
         case "download":case "newDownload":return "downloads"
         case "deleteFile":return "download"
@@ -317,6 +330,7 @@ Item {
 
     function open(name) {
         const from = mode
+        if (from==="linkedPDF" && fetchingPDF) cancelTransfer()
         menuFocus = null
         if(name && shell.finding) shell.hideFind()
         if(name==="settings") chooseFrom=""
@@ -410,15 +424,17 @@ Item {
     }
     function receive(r) {
         if (r.error) {
+            if (mode==="linkedPDF" && (fetchingPDF || printing)) cancelTransfer()
             printing=false
             busy = false
             if (r.fatal || !visible) return false
-            if (keyboardMode && focusField) highlight(focusField)
+            if (keyboardMode && mode==="linkedPDF") firstChoice()
+            else if (keyboardMode && focusField) highlight(focusField)
             alert = r.error
             return true
         }
         if (r.status === "login" && r.login) {
-            if (busy || mode === "editor" || mode === "remove" || shell.editingAddress) {
+            if (busy || fetchingPDF || mode === "editor" || mode === "remove" || shell.editingAddress) {
                 shell.request({op:"declineLogin", value:r.login.key})
                 return true
             }
@@ -452,12 +468,25 @@ Item {
             else if (!visible && !shell.editingAddress && !shell.reading) shell.notify("See Downloads for progress")
             return true
         }
+        if (r.status==="pdfTransfer") {
+            // A queued reply after cancellation must never start an import.
+            if (mode!=="linkedPDF" || !fetchingPDF) return true
+            if (r.download?.state==="complete") {
+                fetchingPDF=false
+                printDocument("importLinkedPDF",linkDestination.key)
+            } else {
+                pdfProgress=r.download?.caption||""
+                pdfPoll.restart()
+            }
+            return true
+        }
         if (r.status==="importPDF") {beginImport(r);return true}
         if (r.status==="printed") {
+            const savedTo=mode==="linkedPDF"?linkDestination.title:folderLabel
             printing=false
             busy=false
             close()
-            shell.notify("PDF saved in "+folderLabel)
+            shell.notify("PDF saved in "+savedTo)
             return true
         }
         if (r.status==="timingLog") {
@@ -577,6 +606,7 @@ Item {
                     case "menu": return menu
                     case "more": return more
                     case "context":return contextMenu
+                    case "linkedPDF":return linkedPDF
                     case "markMenu":return markMenu
                     case "historyMenu":return historyMenu
                     case "tabMenu":return tabMenu
@@ -1208,6 +1238,14 @@ Item {
             Entry {visible:!!panes.context.link;label:"Open Link in New Private Window";symbol:"private";onClicked:panes.target("link","private")}
             Entry {visible:!!panes.context.link;label:"Bookmark Link";symbol:"star";onClicked:panes.target("link","bookmark")}
             Entry {visible:!!panes.context.link;label:"Copy Link";onClicked:panes.target("link","copy")}
+            Entry {
+                visible:!!panes.context.pdfName
+                label:"Save PDF to My files…";symbol:"folder";submenu:"linkedPDF"
+                onClicked:{
+                    panes.linkDestination={key:panes.shell.options.folder||"",title:panes.folderLabel}
+                    panes.open("linkedPDF")
+                }
+            }
             Entry {visible:!!panes.context.link;label:"Save Link As…";symbol:"downloads";onClicked:panes.target("link","download")}
             Rule {visible:!!panes.context.link&&!!panes.context.image}
             Entry {visible:!!panes.context.image;label:"Open Image in New Tab";onClicked:panes.target("image","new")}
@@ -1514,7 +1552,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
     Component {
         id:folders
         Column {
-            Heading {title:"Save PDFs to";backButton:true}
+            Heading {title:panes.folderParent==="linkedPDF"?"Save this PDF to":"Save PDFs to";backButton:true}
             Rule {}
             Caption {text:"Choose a folder in My files. Pallida PDFs is created on your first save there.";topPadding:8*panes.u;bottomPadding:8*panes.u}
             Repeater {
@@ -1522,11 +1560,53 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                 Entry {
                     required property var modelData
                     label:modelData.title; caption:modelData.caption
-                    tail:modelData.key===(panes.shell.options.folder||"")?"Selected":""
-                    onClicked:panes.load("saveFolder",modelData.key)
+                    tail:modelData.key===(panes.folderParent==="linkedPDF"?panes.linkDestination.key:(panes.shell.options.folder||""))?"Selected":""
+                    onClicked:{
+                        if (panes.folderParent==="linkedPDF") {
+                            panes.linkDestination=modelData
+                            panes.open("linkedPDF")
+                        } else panes.load("saveFolder",modelData.key)
+                    }
                 }
             }
             ResultPager {op:"folders"}
+        }
+    }
+    Component {
+        id:linkedPDF
+        Column {
+            spacing:10*panes.u
+            Heading {title:"Save PDF to My files";backButton:true}
+            Rule {}
+            Caption {text:panes.context.pdfName||"";font.weight:Font.DemiBold;maximumLineCount:2}
+            Caption {text:panes.context.link||"";maximumLineCount:1}
+            Entry {
+                label:"Save to";caption:panes.linkDestination.title||"";tail:enabled?"›":""
+                enabled:!panes.fetchingPDF
+                onClicked:panes.load("folders")
+            }
+            Rule {}
+            Caption {
+                visible:!panes.fetchingPDF && !panes.printing
+                text:"Save the original PDF here. This choice applies once and leaves no copy in Downloads. Limit 64\u00a0MiB."
+            }
+            Caption {
+                visible:panes.shell.privateMode
+                text:"This PDF stays in My files after private browsing ends and can sync with your account."
+            }
+            Choices {
+                visible:!panes.fetchingPDF && !panes.printing
+                accept:"Save";onCancelled:panes.close()
+                onAccepted:{
+                    panes.alert=""
+                    panes.pdfProgress=""
+                    panes.fetchingPDF=true
+                    if (panes.keyboardMode) panes.firstChoice()
+                    panes.shell.request({op:"fetchPDF"})
+                }
+            }
+            Caption {visible:panes.fetchingPDF; text:"Downloading PDF…  "+panes.pdfProgress}
+            Button {visible:panes.fetchingPDF;label:"Cancel";width:panes.inner;onTapped:panes.close()}
         }
     }
     Component {
