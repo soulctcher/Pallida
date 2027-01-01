@@ -1766,13 +1766,16 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                 spacing:10*panes.u
                 Entry {label:"Save to";caption:panes.folderLabel;tail:"›";onClicked:panes.load("folders")}
                 Rule {}
-                Entry {label:"Visible area";caption:"Save exactly what you see on the page.";onClicked:panes.printDocument("print","visible")}
                 Entry {
                     visible:panes.shell.canPrintScene
-                    label:"Visible area with text";caption:"Save the native layout with searchable text."
+                    label:"Visible area with text";caption:"Keep text selectable and searchable."
                     onClicked:panes.printDocument("print","scene")
                 }
-                Entry {label:"Whole page";caption:"Use the site’s print layout for the full document.";onClicked:panes.printDocument("print","whole")}
+                Entry {
+                    label:"Visible area (image only)";caption:"Text can’t be selected or searched."
+                    onClicked:panes.printDocument("print","visible")
+                }
+                Entry {label:"Whole page";caption:"Use the site’s print layout.";onClicked:panes.printDocument("print","whole")}
                 Caption {visible:panes.shell.privateMode;text:"This PDF will remain in My files after private browsing ends."}
             }
         }

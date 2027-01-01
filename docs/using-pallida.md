@@ -113,7 +113,7 @@ Open **Settings → Developer Options → Rendering engine**. Changing the engin
 
 **Latest frame** in the engine menu shows capture time, approximate frame size and browser memory when available. For a partial page it also shows how many text fragments and image regions were drawn and why any regions were skipped. Test each engine separately for speed. Compare does both jobs. In Native QML the resolution readout shows the browser layout dimensions in CSS pixels.
 
-When the native layout is complete and contains text, **Menu → Save as PDF → Visible area with text** saves the current view with searchable text. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again. The usual **Visible area** option still saves an image.
+When the native layout is complete and contains text, **Menu → Save as PDF → Visible area with text** saves the current view with searchable text. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again.
 
 ## Tabs, private browsing and history
 
@@ -132,7 +132,11 @@ The shortcut appears when the link address or suggested filename ends in `.pdf` 
 
 ## Save as PDF
 
-Choose **Menu → Save as PDF** or press **Ctrl+P**. **Visible area** saves the current page image at the current scroll position on one sheet, excluding the toolbar. Full Screen gives a higher resolution image. **Whole page** uses the site’s print layout and paginates the document. Websites can change or hide content when printed. Content that a site has not loaded yet may be absent.
+Choose **Menu → Save as PDF** or press **Ctrl+P**. Check the folder under **Save to**, then choose a format.
+
+- **Visible area with text** keeps the text you see selectable and searchable. It appears first when [Native QML or Compare](#compare-rendering-engines) has a complete layout with text in a regular tab. Words inside images stay part of the image.
+- **Visible area (image only)** saves a snapshot at the current scroll position on one sheet, excluding the toolbar. You can draw on the PDF, but there’s no text for the highlighter to snap to. Full Screen gives a higher resolution image.
+- **Whole page** uses the site’s print layout and splits the document into pages. Try this if you need text and the first option is unavailable. Sites may change or hide content when printing. Content that hasn’t loaded yet may be absent.
 
 Choose **Settings → Downloads → Save as PDF** or tap **Save to** in the print dialog to pick a destination. On the first save to the default location, Pallida asks the tablet to create **Pallida PDFs** at the top level of My files. You can also select My files itself or an existing folder. If the destination is removed, choose another one. PDFs appear as reMarkable documents and can sync with your account. This also applies to PDFs saved during private browsing. Wait for confirmation before quitting. The transfer limit is 64 MiB.
 

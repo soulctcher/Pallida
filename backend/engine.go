@@ -208,7 +208,7 @@ func explain(e error) string {
 	case "pdf":
 		return "Could not create this PDF. Try the visible area or a shorter page."
 	case "scene":
-		return "The visible text changed or cannot be exported. Try again or choose Visible area."
+		return "The text changed or is unavailable. Try again or choose Visible area (image only)."
 	case "library pdfsize":
 		return "This PDF exceeds the 64 MiB limit."
 	case "library pdffile":

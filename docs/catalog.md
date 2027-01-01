@@ -12,7 +12,7 @@ Read the web on the original reMarkable Paper Pro. Save a page to **My files** t
 
 ## Keep a copy
 
-Choose **Menu → Save as PDF**, then **Visible area** or **Whole page**. Open **My files → Pallida PDFs** to find your copy. Saved PDFs can sync, even from a private tab.
+Choose **Menu → Save as PDF**. For selectable text, choose **Visible area with text** when available. **Visible area (image only)** saves a snapshot. **Whole page** uses the site’s print layout. Open **My files → Pallida PDFs** to find your copy. Saved PDFs can sync, even from a private tab.
 
 Pallida is silent and reduces animation. Sites that require WebGL, desktop file pickers or permission prompts may fail. Anyone with access to the browser can use saved logins.
 

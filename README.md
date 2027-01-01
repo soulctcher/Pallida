@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="docs/images/reading.png"><img src="docs/images/reading.png" width="300" alt="Pallida tabs and toolbar above the illustrated title page of The Tale of Mr. Tod"></a>
-  <a href="docs/images/save-as-pdf.png"><img src="docs/images/save-as-pdf.png" width="300" alt="Save as PDF offers the visible area or the whole page, with Pallida PDFs as the destination"></a>
+  <a href="docs/images/save-as-pdf.png"><img src="docs/images/save-as-pdf.png" width="300" alt="Save as PDF in Native QML offers Visible area with text, Visible area (image only) and Whole page"></a>
 </p>
 
 <p align="center"><em>Pallida in the AppLoad emulator, reading Beatrix Potter’s <a href="https://www.gutenberg.org/ebooks/19805">The Tale of Mr. Tod</a>.</em></p>
@@ -39,7 +39,7 @@ With XOVI and AppLoad installed, [download **Pallida-AppLoad.zip**](https://gith
 - **See more of the page.** In the menu, tap the **Full Screen** icon beside **Zoom** for the full 1620 × 2160 portrait resolution by default. Hold still on the page for a second and lift to bring the toolbar back.
 - **Find a passage.** Choose **Menu → Find in Page** to highlight matches. Use **Zoom** to resize text or tap the percentage to reset it.
 - **Check the connection.** Tap the shield beside the address for site information, certificate details and privacy controls.
-- **Keep a copy.** Choose **Menu → Save as PDF** and pick **Visible area** or **Whole page**. Find it under **My files → Pallida PDFs**.
+- **Keep a copy.** Choose **Menu → Save as PDF**. For selectable text, pick **Visible area with text** when available. **Visible area (image only)** saves a snapshot. **Whole page** uses the site’s print layout. Find your copy under **My files → Pallida PDFs** by default.
 - **Pick up where you left off.** Save a bookmark with the star. Use **Bookmarks** to organize pages into folders and search by name, address or tag. The [user guide](docs/using-pallida.md) covers tabs, private browsing, passwords, downloads and clearing site data.
 
 Pallida is silent and reduces animation. Page updates can lag on e-ink. JavaScript runs in the browser, but sites that require WebGL, permission prompts or desktop file pickers may fail.
