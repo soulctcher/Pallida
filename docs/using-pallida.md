@@ -134,7 +134,7 @@ The shortcut appears when the link address or suggested filename ends in `.pdf` 
 
 Choose **Menu → Save as PDF** or press **Ctrl+P**. Check the folder under **Save to**, then choose a format.
 
-- **Visible area with text** keeps text selectable and searchable. It appears first when [Native QML or Compare](#compare-rendering-engines) has a complete layout with text in a regular tab. The menu tells you if Pallida simplified the styling. Words inside images stay part of the image.
+- **Visible area with text** appears first when [Native QML or Compare](#compare-rendering-engines) has a complete layout with text in a regular tab. You can search and highlight the text Pallida draws separately. Words in images and the cut-off end of a line beside an ellipsis can stay part of the picture. The menu tells you if Pallida simplified the styling.
 - **Visible area (image only)** saves a snapshot at the current scroll position on one sheet, excluding the toolbar. You can draw on the PDF, but there’s no text for the highlighter to snap to. Full Screen gives a higher resolution image.
 - **Whole page** uses the site’s print layout and splits the document into pages. Try this if you need text and the first option is unavailable. Sites may change or hide content when printing. Content that hasn’t loaded yet may be absent.
 

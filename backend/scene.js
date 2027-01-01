@@ -4,11 +4,11 @@
 ((forced = false) => {
     const w = innerWidth, h = innerHeight, parts = []
     let nodes = 0, chars = 0, reads = 0
-    const crops = []
+    const crops = [], spans = new Map()
     // A simplified style can coexist with a real omission. Never let a
     // later shadow or transform clear the reason a page is incomplete.
     let partial = "", simplifiedEffects = false
-    const viewport = {left:0,top:0,right:w,bottom:h}
+    const viewport = {left:0,top:0,right:w,bottom:h,lastLine:Infinity}
     let clip = viewport
     const stop = reason => { throw reason }
     const round = v => Math.round(v * 64) / 64
@@ -50,13 +50,29 @@
         let active=parts
         if (crops.length) {
             const lines=forced ? parts.filter(p=>p.kind==="text") : []
+            // An image or floating panel touching just the end of a line
+            // must not turn the whole heading and nearby lines into pixels.
+            // Resolve these edges before combining any more image regions.
+            for (const [line,span] of spans) {
+                if (parts.length+crops.length>=260) break
+                let edge=Infinity
+                for (const b of crops) if (overlaps(line,b)) edge=Math.min(edge,b.x)
+                if (edge===Infinity || edge<=line.x+line.w*.75) continue
+                const prefix=beforeEdge(span,line.x,edge)
+                if (!prefix) continue
+                crops.push(clipped({left:Math.ceil(prefix.rect.right),right:line.x+line.w,
+                    top:line.y,bottom:line.y+line.h}))
+                line.w=round(prefix.rect.width)
+                line.text=words(span.node,span.start,prefix.end)
+            }
             for (let k=0;k<80;k++) {
                 let cost=w*h*(crops.length>5 ? .04 : .008), pair
                 for (let i=0;i<crops.length;i++) for (let j=0;j<i;j++) {
                     const u=union(crops[i],crops[j])
                     const extra=area(u)-area(crops[i])-area(crops[j])
                     if (extra>=cost) continue
-                    if (forced && extra>0 && lines.some(p=>
+                    // Overlapping crops can still enclose a new corner of text.
+                    if (forced && area(u)>Math.max(area(crops[i]),area(crops[j])) && lines.some(p=>
                         overlaps(p,u) && !overlaps(p,crops[i]) && !overlaps(p,crops[j]))) continue
                     cost=extra;pair={i,j,u}
                 }
@@ -131,6 +147,57 @@
                         /sans|arial|helvetica|system-ui/i.test(s.fontFamily) ? "sans" : "serif"
         return {family:/^[a-zA-Z0-9 -]{1,52}$/.test(first) && !/^(sans-serif|serif|monospace|system-ui)$/i.test(first) ? first : "", generic}
     }
+    // A card can have a single, empty link stretched over its heading and
+    // excerpt. It receives taps but does not paint over the words. Check
+    // this once per link, without changing the live page's hit testing.
+    const links = new Map()
+    function clearLink(e) {
+        if (!e.matches("a[href]") || e.shadowRoot || e.childNodes.length>8) return false
+        const s=getComputedStyle(e)
+        if (s.position!=="absolute" || s.backgroundColor!=="rgba(0, 0, 0, 0)" ||
+            s.backgroundImage!=="none" || s.borderWidth!=="0px" || s.outlineStyle!=="none" ||
+            s.boxShadow!=="none" || s.filter!=="none" || s.backdropFilter!=="none" ||
+            s.mixBlendMode!=="normal" || s.transform!=="none" || s.display!=="block") return false
+        for (const pseudo of ["::before","::after"])
+            if (!["normal","none"].includes(getComputedStyle(e,pseudo).content)) return false
+        for (const child of e.childNodes) {
+            if (child.nodeType===8 || child.nodeType===3 && !child.data.trim()) continue
+            if (child.nodeType!==1) return false
+            const label=getComputedStyle(child)
+            if (label.display==="none" || label.clipPath==="inset(50%)" && label.overflow==="hidden") continue
+            return false
+        }
+        return true
+    }
+    function exposed(tree,parent,x,y) {
+        const top=tree.elementFromPoint(x,y)
+        if (top===parent) return true
+        if (!top || !top.parentElement || !top.parentElement.contains(parent)) return false
+        if (!links.has(top)) links.set(top,clearLink(top))
+        if (!links.get(top)) return false
+        // Non-interactive paragraphs pass hits to the nearest interactive
+        // ancestor. An intervening sibling, button or mask is still a cover.
+        let target=parent
+        while (target && target!==top.parentElement && getComputedStyle(target).pointerEvents==="none")
+            target=target.parentElement
+        return target && tree.elementsFromPoint(x,y)[1]===target
+    }
+    const words=(node,start,last)=>node.data.slice(start,last).replace(/[ \t\r\n\f]+/g," ").trimEnd()
+    // Keep complete words up to a space clear of an ellipsis or overlap.
+    // Measure the original range so collapsed spaces keep their positions.
+    function beforeEdge({node,start,last},left,limit) {
+        const range=new Range(), raw=node.data
+        range.setStart(node,start)
+        for (let i=0; i<10 && last>start && reads<2800; i++) {
+            range.setEnd(node,last)
+            reads++
+            const prefix=range.getClientRects()[0]
+            if (prefix && prefix.width>0 && prefix.right<=limit && Math.abs(prefix.left-left)<.5)
+                return {rect:prefix,end:last}
+            last=raw.lastIndexOf(" ",last-1)
+            while (last>start && raw[last-1]===" ") last--
+        }
+    }
     // Range rectangles do not include string offsets. Locate line ends with
     // bounded range probes. Keep a whole run together for ligatures/shaping.
     function text(node, s) {
@@ -170,7 +237,7 @@
             if (start === raw.length) break
             let end = raw.length
             const all = boxes(start,end)
-            if (!all.length || all[0].top >= h) return
+            if (!all.length || all[0].top >= h || clip.lastLine<h && all[0].top>=clip.bottom) return
             if (all.length > 1) {
                 let lo = start+1, hi = end
                 while (hi-lo > 1) {
@@ -180,23 +247,37 @@
                 }
                 end = lo
             }
-            let t = raw.slice(start,end).replace(/[ \t\r\n\f]+/g," ").trimEnd()
-            if (s.textTransform==="uppercase") t=t.toUpperCase()
-            if (s.textTransform==="lowercase") t=t.toLowerCase()
             let last = end
             while (last > start && /[ \t\r\n\f]/.test(raw[last-1])) last--
-            const r = all.length===1 && last===raw.length ? all[0] : boxes(start,last)[0]
-            if (t && r && visible(r)) {
-                let readable=r.left>=clip.left-.5 && r.right<=clip.right+.5 && r.top>=clip.top-.5 && r.bottom<=clip.bottom+.5 && !/[\u202a-\u202e\u2066-\u2069]/.test(t)
+            let r = all.length===1 && last===raw.length ? all[0] : boxes(start,last)[0]
+            if (r && visible(r)) {
+                let readable=r.left>=clip.left-.5 && r.right<=clip.right+.5 && r.top>=clip.top-.5 && r.bottom<=clip.bottom+.5 && !/[\u202a-\u202e\u2066-\u2069]/.test(raw.slice(start,last))
                 // Do not return words hidden under other elements or a mask.
                 const y = (Math.max(0,r.top)+Math.min(h,r.bottom))/2
+                const simple=s.direction==="ltr" && !style.italic && s.textTransform==="none"
+                if (y>=clip.lastLine) {
+                    // The range can include text replaced by the ellipsis.
+                    const prefix=readable && simple && Math.abs(r.left-clip.left)<1 &&
+                        beforeEdge({node,start,last},r.left,clip.right-2*style.size)
+                    const split=prefix ? Math.ceil(prefix.rect.right) : clip.left
+                    raster({left:split,right:clip.right,top:r.top,bottom:r.bottom,width:clip.right-split,height:r.height})
+                    if (!prefix) {start=end;continue}
+                    r=prefix.rect
+                    last=prefix.end
+                }
+                let t=words(node,start,last)
+                if (!t) {start=end;continue}
+                if (s.textTransform==="uppercase") t=t.toUpperCase()
+                if (s.textTransform==="lowercase") t=t.toLowerCase()
                 const tree = node.getRootNode()
                 for (const f of r.width<100 ? [.5] : [.05,.5,.95]) {
-                    const top = tree.elementFromPoint(r.left+r.width*f,y)
-                    if (top !== node.parentElement) {readable=false;break}
+                    if (!exposed(tree,node.parentElement,r.left+r.width*f,y)) {readable=false;break}
                 }
-                if (readable) add({kind:"text", ...bounds(r), ...style, text:t})
-                else raster(r)
+                if (readable) {
+                    const line={kind:"text", ...bounds(r), ...style, text:t}
+                    add(line)
+                    if (forced && simple && t.includes(" ")) spans.set(line,{node,start,last})
+                } else raster(r)
             }
             start = end
         }
@@ -263,9 +344,10 @@
                 partial="layout"
             }
         }
+        const clamp = s.webkitLineClamp && s.webkitLineClamp!=="none" && s.overflowY!=="visible"
         const scrollport = e !== document.documentElement && e !== document.body &&
             ((s.overflowX !== "visible" && e.scrollWidth > e.clientWidth) ||
-             (s.overflowY !== "visible" && e.scrollHeight > e.clientHeight))
+             (s.overflowY !== "visible" && e.scrollHeight > e.clientHeight) || clamp)
         if (scrollport && !container && !descend) {raster(r);return}
         if (visible(r)) {
             const c = e === document.documentElement || (e === document.body && !rootColor) ?
@@ -300,8 +382,10 @@
         const parentClip=clip
         if (scrollport) {
             const left=Math.round(r.left+e.clientLeft), top=Math.round(r.top+e.clientTop)
-            clip={left:Math.max(left,clip.left),top:Math.max(top,clip.top),
+            clip={left:Math.max(left,clip.left),top:Math.max(top,clip.top),lastLine:clip.lastLine,
                   right:Math.min(left+e.clientWidth,clip.right),bottom:Math.min(top+e.clientHeight,clip.bottom)}
+            if (clamp && e.scrollHeight>e.clientHeight)
+                clip.lastLine=Math.min(clip.lastLine,top+e.clientHeight-(parseFloat(s.lineHeight)||parseFloat(s.fontSize)*1.2))
         }
         for (const child of (e.shadowRoot || e).childNodes) {
             const before=clip
