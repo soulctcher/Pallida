@@ -248,7 +248,7 @@ func (n *integration) call(ctx context.Context, cmd command) (nativeReply, error
 			return empty, browserError("invalid selection")
 		}
 		req["value"] = cmd.Value
-	case "bookmark", "star", "startup", "passwords", "settings", "tabInfo", "pageState", "privateTab", "normalTab", "clearDownloads":
+	case "bookmark", "star", "startup", "passwords", "settings", "tabInfo", "pageState", "trimMemory", "privateTab", "normalTab", "clearDownloads":
 	case "history", "openHistory", "removeHistory", "downloads", "pauseDownload", "resumeDownload", "cancelDownload", "forgetDownload", "deleteDownload", "viewDownload", "importDownload", "startDownload":
 		if len(cmd.Value) > 2048 || (cmd.Op == "startDownload" && !validURL(cmd.Value)) {
 			return empty, browserError("invalid address")

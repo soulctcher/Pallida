@@ -48,6 +48,7 @@ func (b *browser) frameQuality() int {
 }
 
 func (b *browser) capture() (update, error) {
+	b.trimBeforeCapture()
 	var msg update
 	tabs, err := b.current()
 	if err != nil {
@@ -167,6 +168,8 @@ func (b *browser) capture() (update, error) {
 }
 func explain(e error) string {
 	switch e.Error() {
+	case string(errDelayed):
+		return "The browser is slow to respond. Checking the page again…"
 	case "library cycle":
 		return "A folder cannot contain itself."
 	case "library name":
@@ -355,6 +358,9 @@ func runEngine(parent context.Context, home string) {
 			return false
 		}
 		out := update{Error: explain(err)}
+		if errors.Is(err, errDelayed) {
+			schedule(0)
+		}
 		if navigation {
 			out.Status = "navigationError"
 			schedule(0)

@@ -46,6 +46,8 @@ type linkSignal struct {
 	opening bool
 }
 type browser struct {
+	memory                          memoryGuard
+	expired                         int
 	ctx                             context.Context
 	ws                              *websocket.Conn
 	changed                         chan struct{}
@@ -235,6 +237,8 @@ func (b *browser) linkFeedback(s linkSignal) {
 
 type browserError string
 
+const errDelayed browserError = "delayed browser reply"
+
 func (e browserError) Error() string { return string(e) }
 func (b *browser) call(method string, p object, out any) error {
 	b.id++
@@ -246,6 +250,10 @@ func (b *browser) call(method string, p object, out any) error {
 	if method == "browsingContext.print" {
 		timeout = 90 * time.Second
 	}
+	return b.awaitResponse(method, out, timeout)
+}
+
+func (b *browser) awaitResponse(method string, out any, timeout time.Duration) error {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	// Even a BiDi navigation with wait=none may not reply until HTTP
@@ -272,8 +280,18 @@ func (b *browser) call(method string, p object, out any) error {
 		case <-b.ctx.Done():
 			return b.ctx.Err()
 		case <-timer.C:
-			return errors.New("Browser request timed out")
+			// Expiring our wait does not cancel the operation in the browser.
+			// A following read can recover the display without repeating input.
+			if b.expired != 0 {
+				return errors.New("browser requests timed out")
+			}
+			b.expired = b.id
+			return errDelayed
 		case r, ok := <-b.responses:
+			if ok && b.expired != 0 && r.ID == b.expired {
+				b.expired = 0
+				continue
+			}
 			if !ok || r.ID != b.id {
 				return errors.New("connection ended")
 			}

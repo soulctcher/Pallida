@@ -130,7 +130,7 @@ func engineCommand(home string) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"--quiet", "--collect", "--wait", "--pipe", "--unit=pallida-browser",
+	args := []string{"--quiet", "--collect", "--wait", "--pipe", "--unit=" + browserUnit,
 		"-p", "RootDirectory=" + root,
 		"-p", "BindReadOnlyPaths=" + exe + ":/engine",
 		"-p", "BindReadOnlyPaths=/etc/resolv.conf:/etc/resolv.conf",
@@ -140,8 +140,9 @@ func engineCommand(home string) (*exec.Cmd, error) {
 		"-p", "BindPaths=" + base + "/profile:/profile",
 		"-p", "User=nobody", "-p", "NoNewPrivileges=yes", "-p", "PrivateDevices=yes",
 		"-p", "PrivateTmp=yes", "-p", "ProtectSystem=strict", "-p", "ReadWritePaths=/profile",
-		// Begin reclaiming memory before a full-size frame hits the hard limit.
-		"-p", "MemoryHigh=768M", "-p", "MemoryMax=900M",
+		// Keep a hard ceiling, but let the engine free its caches. Kernel
+		// throttling can block the compositor while it holds decoded pages.
+		"-p", "MemoryMax=900M",
 		"-p", "MountAPIVFS=yes", "-p", "TasksMax=384", "-p", "TimeoutStopSec=6",
 		"-E", "HOME=/profile", "-E", "LANG=C", "/engine", "--engine", home}
 	return exec.Command("systemd-run", args...), nil
