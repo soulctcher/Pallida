@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: MPL-2.0
+// Runs only in the isolated developer sandbox. Return data, never markup,
+// page URLs, input values, or page-supplied paths. Gecko keeps hit testing.
+(() => {
+    const w = innerWidth, h = innerHeight, parts = []
+    let nodes = 0, chars = 0, reads = 0
+    const crops = []
+    const viewport = {left:0,top:0,right:w,bottom:h}
+    let clip = viewport
+    const stop = reason => { throw reason }
+    const round = v => Math.round(v * 64) / 64
+    const visible = r => r.width > 0 && r.height > 0 && r.bottom > clip.top && r.right > clip.left && r.top < clip.bottom && r.left < clip.right
+    const bounds = r => ({x:round(r.left), y:round(r.top), w:round(r.width), h:round(r.height)})
+    const clipped = r => {
+        const x = Math.max(clip.left, Math.floor(r.left)), y = Math.max(clip.top, Math.floor(r.top))
+        return {x, y, w:Math.min(clip.right, Math.ceil(r.right))-x, h:Math.min(clip.bottom, Math.ceil(r.bottom))-y}
+    }
+    const area = p => p.w*p.h
+    const overlaps = (a,b) => Math.min(a.x+a.w,b.x+b.w)>Math.max(a.x,b.x) &&
+                               Math.min(a.y+a.h,b.y+b.h)>Math.max(a.y,b.y)
+    function union(a,b) {
+        const x=Math.min(a.x,b.x), y=Math.min(a.y,b.y)
+        return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y}
+    }
+    function raster(r, pad=0) {
+        if (!visible(r)) return
+        const box=clipped({left:r.left-pad,top:r.top-pad,right:r.right+pad,bottom:r.bottom+pad})
+        if (area(box) > w*h*.7 || crops.length>=70) stop("images")
+        // Adjacent thumbnails can share a capture without including the
+        // heading above or the next row. Bound the gaps to avoid large slabs.
+        if (box.h >= 32) {
+            const row=crops.find(b=>Math.abs(b.y-box.y)<2 && Math.abs(b.h-box.h)<2 &&
+                Math.max(b.x-box.x-box.w,box.x-b.x-b.w) <= Math.min(48,w*.04))
+            if (row) {
+                Object.assign(row,union(row,box))
+                return
+            }
+        }
+        crops.push(box)
+    }
+    // One request per image can cost more than a full frame. Coalesce
+    // adjacent regions, never include covered text in the print layer, and
+    // give up when the remaining raster work dominates the viewport.
+    function finish() {
+        let active=parts
+        if (crops.length) {
+            for (let k=0;k<80;k++) {
+                let cost=Infinity, pair
+                for (let i=0;i<crops.length;i++) for (let j=0;j<i;j++) {
+                    const u=union(crops[i],crops[j])
+                    const extra=area(u)-area(crops[i])-area(crops[j])
+                    if (extra<cost) {cost=extra;pair={i,j,u}}
+                }
+                if (pair && cost < w*h*(crops.length>5 ? .04 : .008)) {
+                    crops[pair.j]=pair.u
+                    crops.splice(pair.i,1)
+                    continue
+                }
+                if (crops.length>6) stop("images")
+                const prev=active.length
+                active=active.filter(p=>{
+                    if (p.kind!=="text") return true
+                    const idx=crops.findIndex(b=>overlaps(b,p))
+                    if (idx<0) return true
+                    crops[idx]=union(crops[idx],clipped({left:p.x,top:p.y,right:p.x+p.w,bottom:p.y+p.h}))
+                    return false
+                })
+                if (active.length===prev) break
+            }
+            if (crops.reduce((sum,b)=>sum+area(b),0)>w*h*.89) stop("images")
+            active=active.filter(p=>!crops.some(b=>b.x<=p.x && b.y<=p.y && b.x+b.w>=p.x+p.w && b.y+b.h>=p.y+p.h))
+            for (const b of crops) active.push({kind:"image",...b})
+        }
+        if (!active.some(p=>p.kind==="text")) stop("noText")
+        return active
+    }
+    const solids = new Map()
+    function color(value,opacity=1) {
+        if (value === "rgba(0, 0, 0, 0)") return ""
+        if (opacity===1 && solids.has(value)) return solids.get(value)
+        if (!/^rgba?\(\d+, \d+, \d+(, [\d.]+)?\)$/.test(value)) stop("effects")
+        const rgb = value.match(/[\d.]+/g).map(Number)
+        const alpha = opacity*(rgb[3]??1)
+        if (alpha===0) return ""
+        const result = "#" + rgb.slice(0,3).map((n,i) => {
+            const base = parseInt(paper.slice(1+2*i,3+2*i),16)
+            return Math.round(n*alpha+base*(1-alpha)).toString(16).padStart(2,"0")
+        }).join("")
+        if (alpha===1) solids.set(value,result)
+        return result
+    }
+    function add(p) {
+        if (p.x>=w || p.y>=h || p.x+p.w<=0 || p.y+p.h<=0) return
+        if (clip!==viewport && p.kind==="rect") {
+            const box=clipped({left:p.x,top:p.y,right:p.x+p.w,bottom:p.y+p.h})
+            if (p.x<clip.left || p.y<clip.top || p.x+p.w>clip.right || p.y+p.h>clip.bottom) {
+                if (p.stroke || p.radius) {raster({left:p.x,top:p.y,right:p.x+p.w,bottom:p.y+p.h,width:p.w,height:p.h});return}
+                Object.assign(p,box)
+            }
+        }
+        if (parts.length >= 260) stop("complex")
+        if (p.w > 0 && p.h > 0) parts.push(p)
+    }
+    function family(s) {
+        const first = s.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "")
+        const generic = /mono|courier|consolas/i.test(s.fontFamily) ? "mono" :
+                        /sans|arial|helvetica|system-ui/i.test(s.fontFamily) ? "sans" : "serif"
+        return {family:/^[a-zA-Z0-9 -]{1,52}$/.test(first) && !/^(sans-serif|serif|monospace|system-ui)$/i.test(first) ? first : "", generic}
+    }
+    // Range rectangles do not include string offsets. Locate line ends with
+    // bounded range probes. Keep a whole run together for ligatures/shaping.
+    function text(node, s) {
+        const raw = node.data
+        if (!raw.trim()) return
+        if (raw.length > 8192 || (chars += raw.length) > 20000) stop("complex")
+        if (s.textShadow !== "none" ||
+            s.writingMode !== "horizontal-tb" || s.whiteSpace.startsWith("pre") ||
+            !["none","uppercase","lowercase"].includes(s.textTransform)) {
+            const selection=new Range()
+            selection.selectNodeContents(node)
+            raster(selection.getBoundingClientRect(),1)
+            return
+        }
+        const c = color(s.color, Number(s.opacity))
+        if (!c) return
+        const style = {...family(s), c, size:round(parseFloat(s.fontSize)),
+            weight:Math.round(parseFloat(s.fontWeight)), italic:s.fontStyle !== "normal",
+            underline:s.textDecorationLine.includes("underline")}
+        const range = new Range()
+        const boxes = (a,b) => {
+            if (++reads > 2800) stop("complex")
+            range.setStart(node,a)
+            range.setEnd(node,b)
+            return range.getClientRects()
+        }
+        let start = 0
+        while (start < raw.length) {
+            while (start < raw.length && /[ \t\r\n\f]/.test(raw[start])) start++
+            if (start === raw.length) break
+            let end = raw.length
+            const all = boxes(start,end)
+            if (!all.length || all[0].top >= h) return
+            if (all.length > 1) {
+                let lo = start+1, hi = end
+                while (hi-lo > 1) {
+                    const mid = (hi+lo) >> 1
+                    if (boxes(start,mid).length > 1) hi = mid
+                    else lo = mid
+                }
+                end = lo
+            }
+            let t = raw.slice(start,end).replace(/[ \t\r\n\f]+/g," ").trimEnd()
+            if (s.textTransform==="uppercase") t=t.toUpperCase()
+            if (s.textTransform==="lowercase") t=t.toLowerCase()
+            let last = end
+            while (last > start && /[ \t\r\n\f]/.test(raw[last-1])) last--
+            const r = all.length===1 && last===raw.length ? all[0] : boxes(start,last)[0]
+            if (t && r && visible(r)) {
+                let readable=r.left>=clip.left-.5 && r.right<=clip.right+.5 && r.top>=clip.top-.5 && r.bottom<=clip.bottom+.5 && !/[\u202a-\u202e\u2066-\u2069]/.test(t)
+                // Do not return words hidden under other elements or a mask.
+                const y = (Math.max(0,r.top)+Math.min(h,r.bottom))/2
+                const tree = node.getRootNode()
+                for (const f of r.width<100 ? [.5] : [.05,.5,.95]) {
+                    const top = tree.elementFromPoint(r.left+r.width*f,y)
+                    if (top !== node.parentElement) {readable=false;break}
+                }
+                if (readable) add({kind:"text", ...bounds(r), ...style, text:t})
+                else raster(r)
+            }
+            start = end
+        }
+    }
+    function walk(e) {
+        if (++nodes > 1800) stop("complex")
+        if (e.matches("script,style,noscript,template,head")) return
+        if (e.localName==="slot") {
+            for (const node of e.assignedNodes({flatten:true})) {
+                if (node.nodeType===1) walk(node)
+                else if (node.nodeType===3) text(node,getComputedStyle(e))
+            }
+            return
+        }
+        const r = e.getBoundingClientRect()
+        if (r.width && r.height && !visible(r) && e!==document.body && e!==document.documentElement) return
+        const s = getComputedStyle(e)
+        if (s.display === "none" || s.visibility !== "visible" || s.opacity === "0" || s.contentVisibility === "hidden") return
+        if (e !== document.body && e !== document.documentElement && !visible(r) && s.display !== "contents") {
+            if (s.overflow === "visible" && e.childElementCount && (!r.width || !r.height)) {
+                for (const child of e.children) walk(child)
+            }
+            return
+        }
+        if (e.isContentEditable || e.matches("input[type=password],dialog")) stop("interactive")
+        if (e.matches("input,select,textarea,button,video,audio,iframe,object,embed,img,svg,canvas")) {
+            raster(r)
+            return
+        }
+        // Scrollable application shells can fill most of the window. Clip
+        // their descendants to the scrollport instead of rasterizing it.
+        const container = e.childElementCount && r.width>w*.55 && r.height>h*.6
+        if (s.transform !== "none" || (s.opacity !== "1" && e.childElementCount>0) || s.filter !== "none" ||
+            s.clipPath !== "none" || s.maskImage !== "none" || s.mixBlendMode !== "normal" ||
+            s.backgroundImage !== "none" || s.boxShadow !== "none" || (!container && s.position === "fixed") ||
+            s.position === "sticky" || s.clip !== "auto") {
+            raster(r,s.boxShadow!=="none"?4:0)
+            return
+        }
+        if (e.matches("li") && s.listStyleType !== "none")
+            raster({left:r.left-28,top:r.top,right:r.left,bottom:r.top+parseFloat(s.fontSize)*1.6,width:28,height:24})
+        for (const pseudo of ["::before","::after"]) {
+            const value = getComputedStyle(e,pseudo).content
+            if (value !== "none" && value !== "normal" && value!=='""') {raster(r);return}
+        }
+        const scrollport = e !== document.documentElement && e !== document.body &&
+            ((s.overflowX !== "visible" && e.scrollWidth > e.clientWidth) ||
+             (s.overflowY !== "visible" && e.scrollHeight > e.clientHeight))
+        if (scrollport && !container) {raster(r);return}
+        if (visible(r)) {
+            const c = e === document.documentElement || (e === document.body && !rootColor) ?
+                "" : color(s.backgroundColor,Number(s.opacity))
+            const uniform = s.borderStyle==="solid" && /^[.\d]+px$/.test(s.borderWidth) && !s.borderColor.includes(") ")
+            const stroke = uniform ? color(s.borderTopColor) : ""
+            if (c || stroke) {
+                for (const box of e.getClientRects()) if (visible(box)) {
+                    const radius = parseFloat(s.borderTopLeftRadius)||0
+                    add({kind:"rect", ...bounds(box), c, stroke, thickness:stroke ? parseFloat(s.borderWidth) : 0,
+                        radius:s.borderTopLeftRadius.endsWith("%") ? Math.min(box.width,box.height)*radius/100 : radius})
+                }
+            }
+            if (!uniform && s.borderWidth!=="0px") for (const edge of ["Top","Right","Bottom","Left"]) {
+                const k = "border"+edge, thickness = parseFloat(s[k+"Width"])
+                if (!thickness) continue
+                if (s[k+"Style"] !== "solid") {raster(r);return}
+                const c = color(s[k+"Color"])
+                if (!c) continue
+                const b = bounds(r)
+                if (edge === "Bottom") b.y = round(r.bottom-thickness)
+                if (edge === "Right") b.x = round(r.right-thickness)
+                if (edge === "Left" || edge === "Right") b.w = thickness
+                else b.h = thickness
+                add({kind:"rect", ...b, c})
+            }
+        }
+        const parentClip=clip
+        if (scrollport) {
+            const left=Math.round(r.left+e.clientLeft), top=Math.round(r.top+e.clientTop)
+            clip={left:Math.max(left,clip.left),top:Math.max(top,clip.top),
+                  right:Math.min(left+e.clientWidth,clip.right),bottom:Math.min(top+e.clientHeight,clip.bottom)}
+        }
+        for (const child of (e.shadowRoot || e).childNodes) {
+            if (child.nodeType === 3) text(child,s)
+            else if (child.nodeType === 1) walk(child)
+        }
+        clip=parentClip
+    }
+    let rootColor, paper="#ffffff"
+    try {
+        if (!document.body || !/^https?:$/.test(location.protocol)) stop("page")
+        if (document.querySelector("input[type=password], [contenteditable=true]")) stop("interactive")
+        rootColor = color(getComputedStyle(document.documentElement).backgroundColor)
+        paper = rootColor || color(getComputedStyle(document.body).backgroundColor) || "#ffffff"
+        walk(document.documentElement)
+        return JSON.stringify({w,h,paper,parts:finish()})
+    } catch (error) {
+        return typeof error === "string" ? error : "complex"
+    }
+})

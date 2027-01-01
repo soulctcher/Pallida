@@ -52,7 +52,8 @@ Rectangle {
         // actual presentation from the loading phase in that case.
         if (r.loading) {
             if (pending || result) reset()
-            if (r.image) watchImage()
+            if (r.scene) {watchImage();imageReady()}
+            else if (r.image) watchImage()
             return
         }
         if (!t) { reset(); return }
@@ -63,7 +64,8 @@ Rectangle {
             full=shell.reading
         }
         pending=t
-        if (r.image) watchImage()
+        if (r.scene) {watchImage();imageReady()}
+        else if (r.image) watchImage()
         else if (candidate && !quiet.running && !fallback.running && !waitingForImage)
             quiet.start()
     }
@@ -130,7 +132,7 @@ Rectangle {
             // A user action ends the observation. Do not count a subsequent
             // scroll, resize or zoom as part of the page's render time.
             if (["tap","scroll","pan","key","size","zoom","paint","timingLog","go","visit",
-                 "home","search","reload","back","forward","setDisplay","setJPEGQuality","setRenderPercent"].includes(cmd.op)) bar.finish()
+                 "home","search","reload","back","forward","setDisplay","setJPEGQuality","setRenderPercent","setRenderer"].includes(cmd.op)) bar.finish()
         }
     }
     // Only a swap that follows this frame's Qt Quick synchronization counts.
@@ -176,7 +178,8 @@ Rectangle {
         elide:Text.ElideRight
         text:bar.shell.fatal?"Stopped":bar.shell.pageBusy?bar.shell.navigationText:
              !bar.shell.ready?"Starting…":bar.shell.privateMode?"Private Browsing":
-             bar.pending?"Rendering…":"Ready"
+             bar.pending?"Rendering…":!bar.shell.options.renderer?"Ready":
+             bar.shell.comparing?"Compare":bar.shell.scene?"Native QML":"Standard"
     }
     readonly property bool showTimes: enabledLog && !shell.privateMode && !shell.pageBusy &&
         (!!shell.options.showLoad || !!shell.options.showRender || !!shell.options.showTotal)
@@ -203,7 +206,8 @@ Rectangle {
                 // Use the decoded frame. At fractional zoom the browser
                 // can round dimensions differently from the requested size.
                 readonly property size pixels:bar.pageImage.sourceSize
-                text:"Render "+bar.shell.renderPercent+"%"+(bar.pageImage.status===Image.Ready &&
+                text:"Render "+bar.shell.renderPercent+"%"+(bar.shell.scene && !bar.shell.comparing ?
+                     " ("+bar.shell.scene.w+"×"+bar.shell.scene.h+")" : bar.pageImage.status===Image.Ready &&
                      pixels.width>0 && pixels.height>0 ? " ("+pixels.width+"×"+pixels.height+")" : "")
             }
             Value { objectName:"zoomPercent";visible:!!bar.shell.options.showZoom;text:"Zoom "+bar.shell.zoom+"%" }

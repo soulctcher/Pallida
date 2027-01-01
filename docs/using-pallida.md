@@ -92,10 +92,22 @@ Turn on **Image quality**, **Render resolution** or **Page zoom** independently 
 
 Open either log from **Developer Options**.
 
-- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **JPEG**, **Size** and **Zoom** show the settings used for each page. **Capture** is the time spent obtaining the JPEG from the browser. To compare settings, change one at a time and reload the same page several times.
+- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **JPEG**, **Size** and **Zoom** show the settings used for each page. **Capture** measures how long the browser spent preparing the frame, including any layout extraction and image captures. To compare settings, change one at a time and reload the same page several times.
 - **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
 
 The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs and hide the timers and percentages. Your image quality and resolution choices stay in effect.
+
+### Compare rendering engines
+
+Open **Settings → Developer Options → Rendering engine**. Changing the engine redraws the current page without reloading it. Choose **Standard** to return to the default at any time. Turning off developer mode also restores Standard.
+
+- **Standard** displays an image of the browser viewport.
+- **Native QML** draws supported text, backgrounds and images separately. The browser still decides where each line goes and handles all input. Text can look sharper. Different fonts may change letter spacing. Complex pages can take longer to draw.
+- **Compare** prepares both versions. Tap **Standard**, **Native**, **Overlay**, **Changes** or **Bounds** at the bottom of the page, or press **Ctrl+1** through **Ctrl+5** in that order. Overlay superimposes the two versions. Changes darkens areas that differ. Bounds outlines each piece of the native layout. Leave Full Screen to see the controls.
+
+Private tabs, password forms, image-only pages and unsupported layouts use Standard automatically. When the status bar is on, it shows which engine drew the page. **Latest frame** in the engine menu shows the capture time, approximate frame size, browser memory when available and any reason for switching to Standard. Test each engine separately for speed. Compare does both jobs. In Native QML the resolution readout shows the browser layout dimensions in CSS pixels.
+
+When native text is available, **Menu → Save as PDF → Visible area with text** saves the current view with searchable text. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again. The usual **Visible area** option still saves an image.
 
 ## Tabs, private browsing and history
 

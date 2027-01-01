@@ -48,6 +48,7 @@ type fields struct {
 	Secret    string `json:"secret,omitempty"`
 }
 type command struct {
+	Renderer      string  `json:"renderer,omitempty"`
 	Developer     bool    `json:"developer,omitempty"`
 	JPEGQuality   int     `json:"jpegQuality,omitempty"`
 	RenderPercent int     `json:"renderPercent,omitempty"`
@@ -65,6 +66,8 @@ type command struct {
 	Delta         int     `json:"delta,omitempty"`
 }
 type update struct {
+	Scene     *pageScene    `json:"scene,omitempty"`
+	Sample    *renderSample `json:"sample,omitempty"`
 	captureMS int64
 	resume    string
 	CanResume bool              `json:"canResume,omitempty"`
@@ -200,6 +203,14 @@ func sendPacket(c *net.UnixConn, msg update) error {
 }
 func frameFile(dir string, seq int, msg *update) error {
 	msg.Image = ""
+	if msg.Scene != nil {
+		if err := sceneFiles(dir, seq, msg); err != nil {
+			return err
+		}
+	}
+	if seq > 3 && (msg.Frame != "" || msg.Scene != nil) {
+		os.Remove(filepath.Join(dir, fmt.Sprintf("%d.jpg", seq-3)))
+	}
 	if msg.Frame == "" {
 		return nil
 	}
@@ -213,9 +224,6 @@ func frameFile(dir string, seq int, msg *update) error {
 		return err
 	}
 	msg.Image = (&url.URL{Scheme: "file", Path: name}).String()
-	if seq > 3 {
-		os.Remove(filepath.Join(dir, fmt.Sprintf("%d.jpg", seq-3)))
-	}
 	return nil
 }
 func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) error {
@@ -270,6 +278,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 		}
 	}()
 	seq := 0
+	var layers [3]bool
 	privateFrames := false
 	disk, root := base, libraryRoot
 	if runtime.GOARCH != "arm64" {
@@ -277,6 +286,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 	}
 	options := loadPreferences(disk, s.home)
 	first.Developer = options.Developer
+	first.Renderer = options.Renderer
 	first.JPEGQuality = options.JPEGQuality
 	// Start the browser before resolving a custom folder. A large
 	// document library should not delay browser initialization.
@@ -378,7 +388,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 					return err
 				}
 				continue
-			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality", "setRenderPercent":
+			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality", "setRenderPercent", "setRenderer":
 				next := options
 				if options.Developer && control.Op == "setDisplay" && control.Fields != nil &&
 					control.Fields.Name == "developer" && control.Value == "off" && log.clear() != nil {
@@ -399,8 +409,8 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				}
 				msg := next.save(disk, control)
 				if msg.Error == "" {
-					if next.Developer != options.Developer || next.JPEGQuality != options.JPEGQuality {
-						mode := command{Op: "displayOptions", Developer: next.Developer, JPEGQuality: next.JPEGQuality}
+					if next.Developer != options.Developer || next.JPEGQuality != options.JPEGQuality || next.Renderer != options.Renderer {
+						mode := command{Op: "displayOptions", Developer: next.Developer, JPEGQuality: next.JPEGQuality, Renderer: next.Renderer}
 						if _, err := in.Write(encodeCommand(mode)); err != nil {
 							return err
 						}
@@ -533,6 +543,9 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				continue
 			}
 			msg.PDF = ""
+			if msg.Scene != nil && (options.Renderer == "" || !options.Developer) {
+				continue
+			}
 			if msg.Status == "page" {
 				if options.Developer {
 					log.observe(msg)
@@ -544,8 +557,12 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				}
 				privateFrames = msg.Private
 			}
-			if msg.Frame != "" {
+			if msg.Frame != "" || msg.Scene != nil {
 				seq++
+				if layers[seq%3] {
+					removeScene(dir, seq-3)
+				}
+				layers[seq%3] = msg.Scene != nil
 			}
 			if err := frameFile(dir, seq, &msg); err != nil {
 				return err

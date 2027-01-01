@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: MPL-2.0
+
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"hash/maphash"
+	"image/jpeg"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed scene.js
+var layoutFunction string
+
+var extractScene = strings.TrimSpace(layoutFunction) + "()"
+
+// Only these fixed data types cross the AppLoad boundary. No HTML, QML,
+// script, remote URL or filename from a page is ever evaluated by Qt.
+type drawItem struct {
+	Kind      string  `json:"kind"`
+	X         float64 `json:"x"`
+	Y         float64 `json:"y"`
+	W         float64 `json:"w"`
+	H         float64 `json:"h"`
+	C         string  `json:"c,omitempty"`
+	Radius    float64 `json:"radius,omitempty"`
+	Stroke    string  `json:"stroke,omitempty"`
+	Thickness float64 `json:"thickness,omitempty"`
+	Text      string  `json:"text,omitempty"`
+	Size      float64 `json:"size,omitempty"`
+	Weight    int     `json:"weight,omitempty"`
+	Family    string  `json:"family,omitempty"`
+	Generic   string  `json:"generic,omitempty"`
+	Italic    bool    `json:"italic,omitempty"`
+	Underline bool    `json:"underline,omitempty"`
+	JPEG      string  `json:"jpeg,omitempty"`
+	Source    string  `json:"source,omitempty"`
+}
+type pageScene struct {
+	W     int        `json:"w"`
+	H     int        `json:"h"`
+	Paper string     `json:"paper"`
+	Parts []drawItem `json:"parts"`
+	Key   string     `json:"key"`
+}
+type renderSample struct {
+	Mode    string `json:"mode"`
+	Reason  string `json:"reason,omitempty"`
+	Capture int64  `json:"capture"`
+	Bytes   int    `json:"bytes"`
+	KiB     int64  `json:"kib,omitempty"`
+}
+
+var sceneColor = regexp.MustCompile("^#[0-9a-f]{6}$").MatchString
+var sceneFont = regexp.MustCompile("^[a-zA-Z0-9 -]{0,52}$").MatchString
+var sceneSeed = maphash.MakeSeed()
+
+func rendererMode(developer bool, name string) string {
+	if developer && (name == "native" || name == "compare") {
+		return name
+	}
+	return ""
+}
+
+func (s *pageScene) valid() bool {
+	if s.W < 1 || s.H < 1 || s.W > 8192 || s.H > 8192 || !sceneColor(s.Paper) || len(s.Parts) > 260 {
+		return false
+	}
+	images, text := 0, 0
+	for _, p := range s.Parts {
+		if p.Source != "" || p.W <= 0 || p.H <= 0 || max(p.W, p.H) > 65536 || p.X < -65536 || p.Y < -65536 || p.X > float64(s.W) || p.Y > float64(s.H) {
+			return false
+		}
+		switch p.Kind {
+		case "text":
+			text += len(p.Text)
+			if !sceneColor(p.C) || p.Size <= 0 || p.Size > 256 || p.Weight < 1 || p.Weight > 1000 || !sceneFont(p.Family) || (p.Generic != "sans" && p.Generic != "mono" && p.Generic != "serif") || p.JPEG != "" {
+				return false
+			}
+		case "rect":
+			fill := sceneColor(p.C) || p.C == "" && p.Stroke != ""
+			border := p.Stroke == "" && p.Thickness == 0 || sceneColor(p.Stroke) && p.Thickness > 0 && p.Thickness <= 256
+			if !fill || !border || p.Radius < 0 || p.Radius > 65536 || p.JPEG != "" {
+				return false
+			}
+		case "image":
+			images++
+			if p.X < 0 || p.Y < 0 || p.X+p.W > float64(s.W) || p.Y+p.H > float64(s.H) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return images <= 6 && text > 0 && text <= 32768
+}
+
+func (b *browser) sceneAllowed(msg *update) bool {
+	return b.renderer != "" && !msg.Private && !msg.Editing && !msg.Reader && msg.Document != "" &&
+		msg.Active == b.tab && !msg.Loading && (strings.HasPrefix(msg.Address, "https://") || strings.HasPrefix(msg.Address, "http://"))
+}
+
+// Integrate with the existing isolated viewport query. Only cache the
+// function, never captured page content. The sandbox follows the document.
+func (b *browser) layoutProbe(msg *update) string {
+	if !b.sceneAllowed(msg) {
+		return ""
+	}
+	install := ""
+	if b.sceneDocument != msg.Document {
+		install = "globalThis.pallidaLayout=" + layoutFunction + "\n"
+	}
+	return `if (!editing && !reader) {
+            const start=performance.now()
+            ` + install + `
+            result.scene=globalThis.pallidaLayout?.()
+            result.layoutMS=Math.round(performance.now()-start)
+        }`
+}
+
+// Capture only visible raster regions. This uses the existing browser's
+// authenticated pixels, with no second HTTP request from the tablet UI.
+func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
+	if !b.sceneAllowed(msg) {
+		return nil, "page"
+	}
+	if raw == "" {
+		var reply struct{ Result struct{ Value string } }
+		if err := b.call("script.evaluate", object{"expression": extractScene, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply); err != nil {
+			return nil, "page"
+		}
+		raw = reply.Result.Value
+		b.sceneDocument = ""
+	} else {
+		b.sceneDocument = msg.Document
+	}
+	switch raw {
+	case "complex", "effects", "interactive", "images", "clipping", "overlap", "typography", "noText", "pending", "page":
+		return nil, raw
+	}
+	var s pageScene
+	if len(raw) > 60<<10 || json.Unmarshal([]byte(raw), &s) != nil || !s.valid() {
+		return nil, "complex"
+	}
+	var key maphash.Hash
+	key.SetSeed(sceneSeed)
+	key.WriteString(msg.Document)
+	key.WriteString(raw)
+	total := 0
+	for i := range s.Parts {
+		p := &s.Parts[i]
+		if p.Kind != "image" {
+			continue
+		}
+		var shot struct{ Data string }
+		err := b.call("browsingContext.captureScreenshot", object{
+			"context": b.tab, "origin": "viewport",
+			"clip":   object{"type": "box", "x": p.X, "y": p.Y, "width": p.W, "height": p.H},
+			"format": object{"type": "image/jpeg", "quality": float64(b.frameQuality()) / 100},
+		}, &shot)
+		total += len(shot.Data)
+		if err != nil || shot.Data == "" || total > 5<<20 {
+			return nil, "images"
+		}
+		p.JPEG = shot.Data
+		key.WriteString(p.JPEG)
+	}
+	s.Key = strconv.FormatUint(key.Sum64(), 16)
+	return &s, ""
+}
+
+// Measure the independent paths before Qt. Compare includes BOTH captures
+// and is only useful for alignment. Never keep content or a URL in logs.
+func (u *update) measureFrame(mode, reason string) {
+	size := base64.StdEncoding.DecodedLen(len(u.Frame))
+	if u.Scene != nil {
+		data, _ := json.Marshal(u.Scene)
+		size += len(data)
+		for _, p := range u.Scene.Parts {
+			size += base64.StdEncoding.DecodedLen(len(p.JPEG)) - len(p.JPEG)
+		}
+	} else {
+		mode = "standard"
+	}
+	sample := &renderSample{Mode: mode, Reason: reason, Capture: u.captureMS, Bytes: size}
+	if memory, err := os.ReadFile("/sys/fs/cgroup/system.slice/" + browserUnit + ".service/memory.current"); err == nil {
+		n, _ := strconv.ParseInt(strings.TrimSpace(string(memory)), 10, 64)
+		sample.KiB = n / 1024
+	}
+	u.Sample = sample
+}
+
+func (u *update) fingerprint(seed maphash.Seed) uint64 {
+	if u.Scene == nil {
+		return maphash.String(seed, u.Frame)
+	}
+	var h maphash.Hash
+	h.SetSeed(seed)
+	h.WriteString(u.Scene.Key)
+	h.WriteString(u.Frame)
+	return h.Sum64()
+}
+
+func scenePath(dir string, seq, slot int) string {
+	return filepath.Join(dir, fmt.Sprintf("%d-%d.jpg", seq, slot))
+}
+func removeScene(dir string, seq int) {
+	for i := 0; i < 6; i++ {
+		os.Remove(scenePath(dir, seq, i))
+	}
+}
+func sceneFiles(dir string, seq int, msg *update) error {
+	if msg.Private || msg.Status != "page" || !msg.Scene.valid() {
+		return browserError("invalid scene")
+	}
+	slot := 0
+	for i := range msg.Scene.Parts {
+		p := &msg.Scene.Parts[i]
+		if p.Kind != "image" {
+			continue
+		}
+		if len(p.JPEG) > 5<<20 {
+			return browserError("invalid image")
+		}
+		data, err := base64.StdEncoding.DecodeString(p.JPEG)
+		if err != nil {
+			return err
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.Width*cfg.Height > 4100000 {
+			return browserError("invalid image")
+		}
+		name := scenePath(dir, seq, slot)
+		if err = os.WriteFile(name, data, 0600); err != nil {
+			return err
+		}
+		p.JPEG = ""
+		p.Source = (&url.URL{Scheme: "file", Path: name}).String()
+		slot++
+	}
+	return nil
+}
+
+func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) error {
+	quality := b.frameQuality()
+	start := time.Now()
+	var reason string
+	if b.renderer != "" {
+		msg.Scene, reason = b.scene(msg, layout)
+	}
+	if msg.Scene == nil || b.renderer == "compare" {
+		var shot struct{ Data string }
+		err := b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(quality) / 100}}, &shot)
+		if err != nil {
+			return err
+		}
+		msg.Frame = shot.Data
+	}
+	msg.captureMS = time.Since(start).Milliseconds() + layoutMS
+	if b.measureSince != 0 && !msg.Private {
+		msg.measureFrame(b.renderer, reason)
+	}
+	return nil
+}

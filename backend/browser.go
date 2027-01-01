@@ -58,6 +58,8 @@ type browser struct {
 	cssWidth, cssHeight             int
 	rasterScale                     float64
 	jpegQuality                     int
+	renderer                        string
+	sceneDocument                   string
 	renderPercent                   int
 	firstDocument                   chan struct{}
 	responses                       chan response

@@ -25,6 +25,8 @@ cat > build/resources.qrc <<'QRC'
 <file alias="ui/LogPage.qml">../ui/LogPage.qml</file>
 <file alias="ui/Preferences.qml">../ui/Preferences.qml</file>
 <file alias="ui/Browser.qml">../ui/Browser.qml</file>
+<file alias="ui/NativePage.qml">../ui/NativePage.qml</file>
+<file alias="ui/SceneDifference.qml">../ui/SceneDifference.qml</file>
 <file alias="ui/Panels.qml">../ui/Panels.qml</file>
 <file alias="ui/Navigation.qml">../ui/Navigation.qml</file>
 <file alias="ui/Customize.qml">../ui/Customize.qml</file>

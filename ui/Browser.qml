@@ -209,6 +209,40 @@ Rectangle {
 
     readonly property string defaultLayout: "back,forward,reload,home,address,keyboard"
     property var options: ({home:"",layout:defaultLayout,bar:false,folder:""})
+    property var scene: null
+    property var renderSample: null
+    property int comparisonView: 1
+    readonly property bool comparing: !!scene && options.renderer==="compare" && !!display.source.toString()
+    readonly property bool canPrintScene: !!scene && !!options.developer && !!options.renderer &&
+                                           !privateMode && !pageBusy && !fatal && !editingAddress
+    function clearScene() {
+        scene=null
+        renderSample=null
+        comparisonView=1
+    }
+    function sampleCaption() {
+        const s=renderSample
+        if (!s || privateMode) return "Open a regular web page to take a sample."
+        const name=s.mode==="native"?"Native QML":s.mode==="compare"?"Both engines":"Standard"
+        const size=s.bytes<1024?s.bytes+" B":(s.bytes/1024).toFixed(1)+" KiB"
+        return name+"  ·  "+s.capture+" ms  ·  "+size+(s.kib?"  ·  "+Math.round(s.kib/1024)+" MiB":"")
+    }
+    function sampleReason() {
+        const reason=renderSample?.reason
+        if (!reason) return ""
+        return "Standard is showing this page. "+({
+            page:"This view needs the browser image.",
+            noText:"There is no visible HTML text.",
+            interactive:"This view has interactive or protected content.",
+            effects:"Some visual effects need the browser image.",
+            typography:"This text style needs the browser image.",
+            overlap:"Some text is covered.",
+            clipping:"Some content is clipped.",
+            images:"There are too many or unavailable images.",
+            pending:"An image is still loading.",
+            complex:"This layout exceeds the experiment’s limits."
+        }[reason]||"")
+    }
     property var favorites: []
     property var tabList: []
     property string activeTab: ""
@@ -249,6 +283,7 @@ Rectangle {
         }
         pendingAddress = op==="newTab" || op==="privateTab" || op==="normalTab"
         if (pendingAddress || op==="closeTab" || op==="switchTab" || op==="nextTab") {
+            clearScene()
             timings.finish()
             timings.reset()
             if (editingAddress) endEdit(false)
@@ -312,6 +347,11 @@ Rectangle {
         }
         if (r.options) {
             const toggle = r.status==="setDisplay" && !!options.developer!==!!r.options.developer
+            if (r.options.renderer!==options.renderer || !r.options.developer) {
+                comparisonView=1
+                renderSample=null
+                timings.reset()
+            }
             options = r.options
             if (toggle) {
                 developerNotice.text=options.developer?"Developer mode enabled":"Developer mode disabled"
@@ -361,6 +401,7 @@ Rectangle {
         if (r.error) {
             fatal = !!r.fatal
             if (fatal) {
+                clearScene()
                 canResume = !!r.canResume
                 newTabOnly = r.status === "newTabOnly"
                 resumeFull = reading
@@ -407,7 +448,11 @@ Rectangle {
         tabs = r.tabs || 1
         singlePage = !!r.reader
         if (!ready) timings.note("First browser frame received")
-        if (r.image) display.source = r.image
+        if (r.image || r.scene) {
+            scene = !privateMode && options.developer && options.renderer && r.scene ? r.scene : null
+            display.source = r.image || ""
+            renderSample = !privateMode && options.developer ? r.sample || null : null
+        } else if (privateMode) clearScene()
         restoring = false
         ready = true
         status = awaitingNavigation || r.loading ? loadingText : ""
@@ -490,7 +535,7 @@ Rectangle {
         const mods=event.modifiers & ~Qt.KeypadModifier
         const k=event.key
         if (mods===Qt.AltModifier) return [Qt.Key_Left,Qt.Key_Right,Qt.Key_Home].includes(k)
-        if (mods===Qt.ControlModifier) return k===Qt.Key_L
+        if (mods===Qt.ControlModifier) return k===Qt.Key_L || (comparing && k>=Qt.Key_1 && k<=Qt.Key_5)
         return (!mods || mods===Qt.ShiftModifier) &&
             [Qt.Key_Tab,Qt.Key_Backtab,Qt.Key_Return,Qt.Key_Enter,Qt.Key_Space,
              Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down,Qt.Key_Home,Qt.Key_End,
@@ -537,7 +582,9 @@ Rectangle {
         }
         if (!ready || editingAddress) return
         const ctrl=!!(event.modifiers & Qt.ControlModifier)
-        if ((event.modifiers & Qt.AltModifier) && pageNavigation(event)) {
+        if (comparing && !finding && event.modifiers===Qt.ControlModifier && event.key>=Qt.Key_1 && event.key<=Qt.Key_5)
+            comparisonView=event.key-Qt.Key_1
+        else if ((event.modifiers & Qt.AltModifier) && pageNavigation(event)) {
             if (!event.isAutoRepeat) action(event.key===Qt.Key_Home?"home":event.key===Qt.Key_Left?"back":"forward")
         }
         else if (event.key===Qt.Key_F5 || (ctrl && event.key===Qt.Key_R)) action("reload")
@@ -685,8 +732,24 @@ Rectangle {
         anchors.bottom: finder.top
         width: root.width
         clip: true
+        Loader {
+            id:sceneLayer
+            active:!!root.scene
+            visible:!root.comparing || root.comparisonView!==0
+            anchors.fill:parent
+            transform:[
+                Scale {origin.x:touch.pivot.x;origin.y:touch.pivot.y;xScale:touch.factor;yScale:touch.factor},
+                Translate {x:pageInput.offset}
+            ]
+            sourceComponent:NativePage {
+                scene:root.scene
+                outlines:root.comparing && root.comparisonView===4
+            }
+        }
         Image {
             id: display
+            opacity:!root.scene || (root.comparing && root.comparisonView===0) ? 1 :
+                    root.comparing && root.comparisonView===2 ? .5 : 0
             anchors.fill: parent
             transform: [
                 Scale {
@@ -703,6 +766,15 @@ Rectangle {
                 timings.note("Page image unavailable")
                 root.problem = "Page image unavailable. Choose Redraw in the menu."
                 problemTimer.restart()
+            }
+        }
+        Loader {
+            anchors.fill:parent
+            active:root.comparing && root.comparisonView===3
+            sourceComponent:SceneDifference {
+                page:sceneLayer.item
+                reference:display
+                frame:display.source.toString()
             }
         }
         Column {
@@ -802,6 +874,30 @@ Rectangle {
             enabled:pageInput.enabled
             shell:root
             surface:pageInput
+        }
+        Rectangle {
+            objectName:"compareStrip"
+            visible:root.comparing && !root.keyboardOpen && !root.reading
+            anchors.bottom:parent.bottom
+            width:parent.width
+            readonly property real unit:Math.min(root.u,width/570)
+            height:54*unit
+            color:"#f8f8f5"
+            Rectangle {width:parent.width;height:Math.max(1,parent.unit);color:"#565650"}
+            Row {
+                anchors.centerIn:parent
+                Repeater {
+                    model:["Standard","Native","Overlay","Changes","Bounds"]
+                    ControlKey {
+                        required property string modelData
+                        required property int index
+                        guard:root;unit:parent.parent.unit
+                        label:modelData;width:Math.min(130*unit,(page.width-8*unit)/5)
+                        selected:root.comparisonView===index
+                        onTapped:root.comparisonView=index
+                    }
+                }
+            }
         }
         Rectangle {
             objectName:"pinchZoom"

@@ -12,22 +12,24 @@ import (
 // Chrome and Qt use the same device clock. Absolute times and sequence IDs
 // travel only with the live frame. Never put them in the on-disk log.
 type pageTiming struct {
-	Serial        int   `json:"serial"`
-	Started       int64 `json:"started"`
-	Loaded        int64 `json:"loaded"`
-	Drawn         int64 `json:"drawn,omitempty"`
-	Since         int64 `json:"since,omitempty"`
-	Capture       int64 `json:"capture"`
-	JPEGQuality   int   `json:"jpegQuality,omitempty"`
-	RenderPercent int   `json:"renderPercent,omitempty"`
-	Zoom          int   `json:"zoom,omitempty"`
-	Route         bool  `json:"route"`
-	LoadFallback  bool  `json:"loadFallback,omitempty"`
+	Renderer      string `json:"renderer,omitempty"`
+	Serial        int    `json:"serial"`
+	Started       int64  `json:"started"`
+	Loaded        int64  `json:"loaded"`
+	Drawn         int64  `json:"drawn,omitempty"`
+	Since         int64  `json:"since,omitempty"`
+	Capture       int64  `json:"capture"`
+	JPEGQuality   int    `json:"jpegQuality,omitempty"`
+	RenderPercent int    `json:"renderPercent,omitempty"`
+	Zoom          int    `json:"zoom,omitempty"`
+	Route         bool   `json:"route"`
+	LoadFallback  bool   `json:"loadFallback,omitempty"`
 }
 
 // Keep a small comparison history only when the owner enables Developer
 // Options. A record contains no page, user, profile or tab identifiers.
 type timingRecord struct {
+	Renderer      string `json:"renderer,omitempty"`
 	Version       string `json:"version"`
 	Load          int64  `json:"load"`
 	Render        *int64 `json:"render"`
@@ -95,7 +97,7 @@ func (l *timingLog) observe(u update) {
 	if u.Status == "page" {
 		if u.Private || u.Loading || u.Timing == nil || u.Timing.Serial <= l.last {
 			l.frame = nil
-		} else if u.Frame != "" || l.frame == nil || l.frame.Serial != u.Timing.Serial || l.frame.Loaded != u.Timing.Loaded || l.frame.Drawn != u.Timing.Drawn {
+		} else if u.Frame != "" || u.Scene != nil || l.frame == nil || l.frame.Serial != u.Timing.Serial || l.frame.Loaded != u.Timing.Loaded || l.frame.Drawn != u.Timing.Drawn {
 			l.frame = u.Timing
 		}
 	}
@@ -116,7 +118,7 @@ func (l *timingLog) record(cmd command) error {
 	l.last = t.Serial
 	l.frame = nil
 	r := timingRecord{Version: appVersion, Load: load, Total: visible, Capture: t.Capture, JPEGQuality: t.JPEGQuality,
-		RenderPercent: t.RenderPercent, Zoom: t.Zoom,
+		RenderPercent: t.RenderPercent, Zoom: t.Zoom, Renderer: t.Renderer,
 		Route: t.Route, Full: cmd.Full, ReadyOnly: cmd.Value == "ready", LoadFallback: t.LoadFallback}
 	if t.Drawn > 0 && t.Drawn <= t.Started+visible {
 		elapsed := t.Started + visible - t.Drawn

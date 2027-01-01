@@ -293,6 +293,7 @@ Item {
         case "destination":return chooseFrom==="prompt"?"downloads":chooseFrom||"settings"
         case "newDestination":return "destination"
         case "jpegQuality":case "renderPercent":return "menu"
+        case "renderer":return "settings"
         case "engines":case "home":case "cookies":case "clear":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
         case "passwords":return settingsPasswords?"settings":""
@@ -308,7 +309,7 @@ Item {
     }
     function printDocument(op,value) {
         printing=true
-        load(op,value)
+        load(op,value,0,value==="scene"?{name:shell.scene.key}:undefined)
     }
     function beginImport(r) {
         let bridge = null
@@ -505,7 +506,7 @@ Item {
             busy=false
             if (!shell.options.developer && section==="developer") section="general"
             if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||
-                    r.status==="setJPEGQuality"||r.status==="setRenderPercent"||r.status==="saveSearch" && mode==="engines") {
+                    r.status==="setRenderer"||r.status==="setJPEGQuality"||r.status==="setRenderPercent"||r.status==="saveSearch" && mode==="engines") {
                 const destination=goBack()
                 if (destination) open(destination)
                 else close()
@@ -635,6 +636,7 @@ Item {
                     case "tabs":return tabsPage
                     case "privateInfo":return privateInfo
                     case "print":return printPage
+                    case "renderer":return rendererPage
                     case "help": return help
                     case "about": return about
                     case "bookmarks": return bookmarks
@@ -1714,6 +1716,41 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
         }
     }
     Component {
+        id:rendererPage
+        Column {
+            spacing:7*panes.u
+            Heading {title:"Rendering engine";backButton:true}
+            Rule {}
+            Entry {
+                label:"Standard";caption:"Use a browser image for the entire page."
+                tail:!panes.shell.options.renderer?"Selected":""
+                onClicked:panes.load("setRenderer","standard")
+            }
+            Entry {
+                label:"Native QML";caption:"Draw text and images separately."
+                tail:panes.shell.options.renderer==="native"?"Selected":""
+                onClicked:panes.load("setRenderer","native")
+            }
+            Entry {
+                label:"Compare";caption:"Inspect both versions on the same page."
+                tail:panes.shell.options.renderer==="compare"?"Selected":""
+                onClicked:panes.load("setRenderer","compare")
+            }
+            Rule {}
+            Caption {
+                text:"Native QML is experimental. Private tabs and unsupported layouts use Standard. In Compare, tap a view or press Ctrl+1 through Ctrl+5. Changes shows differences in dark ink."
+            }
+            Caption {text:"Latest frame";font.weight:Font.DemiBold;topPadding:7*panes.u}
+            Caption {text:panes.shell.sampleCaption()}
+            Caption {visible:!!text;text:panes.shell.sampleReason()}
+            Caption {
+                visible:!!panes.shell.renderSample
+                font.pixelSize:14*panes.u
+                text:"Capture time, page data and browser memory. Compare runs both engines. Use each separately to measure speed."
+            }
+        }
+    }
+    Component {
         id:printPage
         Column {
             spacing:10*panes.u
@@ -1730,6 +1767,11 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                 Entry {label:"Save to";caption:panes.folderLabel;tail:"›";onClicked:panes.load("folders")}
                 Rule {}
                 Entry {label:"Visible area";caption:"Save exactly what you see on the page.";onClicked:panes.printDocument("print","visible")}
+                Entry {
+                    visible:panes.shell.canPrintScene
+                    label:"Visible area with text";caption:"Save the native layout with searchable text."
+                    onClicked:panes.printDocument("print","scene")
+                }
                 Entry {label:"Whole page";caption:"Use the site’s print layout for the full document.";onClicked:panes.printDocument("print","whole")}
                 Caption {visible:panes.shell.privateMode;text:"This PDF will remain in My files after private browsing ends."}
             }

@@ -83,12 +83,15 @@ func (b *browser) capture() (update, error) {
 		Editing, Reader bool
 		Drawn, Received int64
 		Width, Height   int
+		Scene           string
+		LayoutMS        int64
 	}
 	times := ""
 	if t := msg.Timing; t != nil && time.Now().UnixMilli()-t.Loaded <= 6000 {
 		times = "try { times = globalThis.pallidaTimings?.(" + strconv.FormatInt(t.Started, 10) +
 			"," + strconv.FormatInt(t.Loaded, 10) + "," + strconv.FormatInt(t.Since, 10) + ") } catch {}"
 	}
+	layout := b.layoutProbe(&msg)
 	expr := `(() => {
       let e = document.activeElement
       while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement
@@ -99,7 +102,9 @@ func (b *browser) capture() (update, error) {
       if (reader) area.toggleAttribute("data-pallida-site-scale", ` + strconv.FormatBool(b.siteScale) + `)
       let times
       ` + times + `
-      return JSON.stringify({editing, reader, width:innerWidth, height:innerHeight, ...times})
+      const result={editing, reader, width:innerWidth, height:innerHeight, ...times}
+      ` + layout + `
+      return JSON.stringify(result)
     })()`
 	err = b.call("script.evaluate", object{"expression": expr, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply)
 	if err != nil {
@@ -112,14 +117,10 @@ func (b *browser) capture() (update, error) {
 	if err := b.syncRasterZoom(flags.Width, flags.Height); err != nil {
 		return msg, err
 	}
-	var shot struct{ Data string }
 	quality := b.frameQuality()
-	before := time.Now()
-	err = b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(quality) / 100}}, &shot)
-	if err != nil {
-		return msg, err
+	if err = b.captureOutput(&msg, flags.Scene, flags.LayoutMS); err != nil {
+		return update{}, err
 	}
-	msg.captureMS = time.Since(before).Milliseconds()
 	// A redirect can finish while Gecko paints. Never attach a verified
 	// indicator from the old document to a frame from another document.
 	if msg.Security == "secure" {
@@ -143,6 +144,9 @@ func (b *browser) capture() (update, error) {
 	}
 	if t := msg.Timing; t != nil {
 		t.Capture = msg.captureMS
+		if msg.Scene != nil {
+			t.Renderer = b.renderer
+		}
 		t.JPEGQuality = quality
 		t.RenderPercent, t.Zoom = b.renderPercent, b.zoom
 		now := time.Now().UnixMilli()
@@ -162,7 +166,6 @@ func (b *browser) capture() (update, error) {
 		}
 		t.Since = 0
 	}
-	msg.Frame = shot.Data
 	msg.Status = "page"
 	return msg, nil
 }
@@ -204,6 +207,8 @@ func explain(e error) string {
 		return "Only one tab is open."
 	case "pdf":
 		return "Could not create this PDF. Try the visible area or a shorter page."
+	case "scene":
+		return "The visible text changed or cannot be exported. Try again or choose Visible area."
 	case "library pdfsize":
 		return "This PDF exceeds the 64 MiB limit."
 	case "library pdffile":
@@ -303,6 +308,7 @@ func runEngine(parent context.Context, home string) {
 	}
 	b.interrupt = interrupt
 	b.jpegQuality = first.JPEGQuality
+	b.renderer = rendererMode(first.Developer, first.Renderer)
 	if first.Developer {
 		b.measureSince = time.Now().UnixMilli()
 	}
@@ -419,8 +425,11 @@ func runEngine(parent context.Context, home string) {
 				} else if b.measureSince == 0 {
 					b.measureSince = time.Now().UnixMilli()
 				}
-				if b.jpegQuality != cmd.JPEGQuality {
+				renderer := rendererMode(cmd.Developer, cmd.Renderer)
+				if b.jpegQuality != cmd.JPEGQuality || b.renderer != renderer {
 					b.jpegQuality = cmd.JPEGQuality
+					b.renderer = renderer
+					previous = 0
 					// Recapture the current page without requesting it again.
 					schedule(0)
 				}
@@ -544,9 +553,11 @@ func runEngine(parent context.Context, home string) {
 			if u.Address != "" {
 				firstDocument = nil
 			}
-			fingerprint := maphash.String(seed, u.Frame)
+			fingerprint := u.fingerprint(seed)
 			if previous != 0 && fingerprint == previous {
 				u.Frame = ""
+				u.Scene = nil
+				u.Sample = nil
 				if u.Timing != nil {
 					u.Timing.Capture = lastCapture
 				}

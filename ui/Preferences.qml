@@ -31,6 +31,7 @@ Rectangle {
         ["Status Bar","statusBar",shell.options.statusBar?"On":"Off","statusBar"]
     ].concat(panes.importUnavailable ? [] : [["Save as PDF","print",panes.folderLabel,"folders"]])
     readonly property var diagnostics: shell.options.developer ? [
+        ["Rendering engine","options","Compare page layouts","renderer"],
         ["Page load time","history","First request to last page data","showLoad"],
         ["Render time","full","First paint to final frame submission","showRender"],
         ["Total time","history","Load and render, counting overlap once","showTotal"],
@@ -70,6 +71,7 @@ Rectangle {
         else if(action==="bar")panes.load("setBar",shell.options.bar?"off":"on")
         else if(action==="statusBar")panes.toggleDisplay(action)
         else if(action.startsWith("show"))select("developer")
+        else if(action==="renderer" && shell.options.developer){panes.section="developer";panes.open("renderer")}
         else if(action==="timings"||action==="events")panes.openLog(action)
         else if(action==="folders")panes.load("folders")
         else if(action==="cookies"||action==="clear"){panes.section="privacy";panes.clearParent="settings";panes.open(action)}
@@ -209,7 +211,7 @@ Rectangle {
             visible:!prefs.query && prefs.section==="developer" && !!prefs.shell.options.developer
             width:parent.width
             Option {
-                height:44*prefs.u
+                height:40*prefs.u
                 label:"Status Bar";symbol:"statusBar";value:prefs.shell.options.statusBar?"On":"Off"
                 onClicked:prefs.invoke("statusBar")
             }
@@ -219,16 +221,13 @@ Rectangle {
                     required property var modelData
                     readonly property string op:modelData[3]
                     readonly property bool toggle:op.startsWith("show")
-                    height:44*prefs.u
+                    height:41*prefs.u
                     label:modelData[0];symbol:modelData[1]
-                    caption:modelData[2]
-                    value:toggle?(prefs.shell.options[op]?"On":"Off"):"›"
+                    caption:op==="renderer"?"":modelData[2]
+                    value:toggle?(prefs.shell.options[op]?"On":"Off"):op==="renderer"?
+                        (prefs.shell.options.renderer==="native"?"Native QML":prefs.shell.options.renderer==="compare"?"Compare":"Standard")+"  ›":"›"
                     onClicked:if(toggle)prefs.panes.toggleDisplay(op);else prefs.invoke(op)
                 }
-            }
-            Label {
-                width:prefs.inner;wrapMode:Text.Wrap;topPadding:10*prefs.u;font.pixelSize:14*prefs.u
-                text:"Logs omit addresses and private tabs."
             }
         }
         Column {

@@ -13,6 +13,9 @@ import (
 
 func (b *browser) tools(cmd command) (update, error) {
 	if cmd.Op == "print" {
+		if cmd.Value == "scene" && cmd.Fields != nil {
+			return b.printScene(cmd.Fields.Name)
+		}
 		return b.printPage(cmd.Value)
 	}
 	r, err := b.native.call(b.ctx, cmd)

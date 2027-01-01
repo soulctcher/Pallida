@@ -49,7 +49,7 @@ Rectangle {
         Label {
             width:parent.width;wrapMode:Text.Wrap;color:"#484842"
             text:view.timing?
-                "Times in ms. Load ends with the last page data. Render runs from first paint to the last frame sent to the display. Total covers both, counting overlap once. Capture measures the JPEG step. Size is the render resolution. Ink refresh is excluded.":
+                "Times in ms. Load ends with the last page data. Render runs from first paint to the last frame sent to the display. Total counts overlap once. Capture measures frame preparation. Size is the render resolution. Ink refresh is excluded.":
                 "Time since Pallida opened. Only the last 60 events are kept, until you quit. Private pages and addresses are excluded."
         }
         Label {
@@ -74,7 +74,7 @@ Rectangle {
             id:line
             property var row:null
             readonly property var cells: view.timing ?
-                (row ? [row.version,row.route?"In-page":"Page",row.full?"Full":"Normal",
+                (row ? [row.version,row.renderer==="native"?"Native":row.renderer==="compare"?"Compare":row.route?"In-page":"Page",row.full?"Full":"Normal",
                        (row.loadFallback?"~":"")+row.load,
                        row.render==null?"—":row.render+(row.readyOnly?"*":""),
                        row.total+(row.readyOnly?"*":""),row.capture,row.jpegQuality?row.jpegQuality+"%":"—",
