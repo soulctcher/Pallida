@@ -578,8 +578,7 @@ func (b *browser) apply(cmd command, home string) error {
 			{"type": "pointerMove", "x": pos(cmd.X, b.width, b.cssWidth), "y": pos(cmd.Y, b.height, b.cssHeight), "duration": 0},
 			{"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}}})
 	case "scroll":
-		return b.actions(object{"type": "wheel", "id": "touch", "actions": []object{
-			{"type": "scroll", "x": pos(cmd.X, b.width, b.cssWidth), "y": pos(cmd.Y, b.height, b.cssHeight), "deltaX": 0, "deltaY": max(-b.height, min(b.height, cmd.Delta)), "duration": 0}}})
+		return b.scroll(pos(cmd.X, b.width, b.cssWidth), pos(cmd.Y, b.height, b.cssHeight), max(-b.height, min(b.height, cmd.Delta)))
 	case "paint":
 		return nil
 	}
