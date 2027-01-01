@@ -26,13 +26,19 @@ Rectangle {
 
     // Keep the existing Qt items for the next frame. Most text pages
     // need only a few different lines, even after a change in layout.
-    property var runs:({text:[],rect:[],image:[]})
+    property var runs:({text:[],rect:[],image:[],missing:[]})
+    signal decodeFailed(var failed)
+    function checkImages() {
+        // Let redraw finish before replacing failed delegates.
+        const failed=runs.image.filter(item=>item.status===Image.Error).map(item=>item.part.source)
+        if (failed.length) decodeFailed(failed)
+    }
     property bool initialized:false
     onSceneChanged:if (initialized) redraw()
     Component.onCompleted:{initialized=true;redraw()}
     function redraw() {
-        const used={text:0,image:0,rect:0}
-        const source={text:words,image:picture,rect:background}
+        const used={text:0,image:0,rect:0,missing:0}
+        const source={text:words,image:picture,rect:background,missing:omission}
         if (scene) {
             for (let i=0;i<scene.parts.length;i++) {
                 const p=scene.parts[i]
@@ -47,7 +53,7 @@ Rectangle {
                 }
             }
         }
-        for (const kind of ["text","image","rect"]) {
+        for (const kind of ["text","image","rect","missing"]) {
             const list=runs[kind]
             if (kind==="text") {
                 // Reuse glyph items after moving between a short article
@@ -101,6 +107,35 @@ Rectangle {
             source:part.source
             cache:false
             smooth:true
+            onStatusChanged:if (status===Image.Error) Qt.callLater(sheet.checkImages)
+        }
+    }
+    Component {
+        id:omission
+        Rectangle {
+            objectName:"missingRegion"
+            required property var part
+            x:part.x*sheet.sx
+            y:part.y*sheet.sy
+            width:part.w*sheet.sx
+            height:part.h*sheet.sy
+            color:"#f2f2ef"
+            clip:true
+            border.color:"#696964"
+            border.width:Math.max(1,Math.round(sheet.sx))
+            readonly property string reason:part.reason
+            Text {
+                anchors.centerIn:parent
+                width:Math.max(0,parent.width-6*sheet.sx)
+                horizontalAlignment:Text.AlignHCenter
+                font.family:"Noto Sans"
+                font.pixelSize:Math.max(1,Math.min(15*sheet.sy,parent.height*.65))
+                visible:width>=10*sheet.sx && parent.height>=10*sheet.sy
+                color:"#393936"
+                text:width<150*sheet.sx?"×":parent.reason==="memory"?"Low memory · Retry":
+                     parent.reason==="load"?"Image failed to load":parent.reason==="layout"?"Layout unavailable":"Image missing · Retry"
+                elide:Text.ElideRight
+            }
         }
     }
     Component {

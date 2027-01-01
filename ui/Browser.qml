@@ -211,6 +211,8 @@ Rectangle {
     property var options: ({home:"",layout:defaultLayout,bar:false,folder:""})
     property var scene: null
     property string sceneIssue: ""
+    readonly property string partialNote:"Native QML drew a partial page."
+    readonly property string redrawNote:"Redrawing page…"
     readonly property bool forceNative: !!options.developer && options.renderer==="native"
     readonly property bool nativeBlocked: forceNative && !scene && ready && !fatal &&
                                            site!=="New Tab" && site!=="Private Browsing"
@@ -221,6 +223,7 @@ Rectangle {
                                            !!options.developer && !!options.renderer &&
                                            !privateMode && !pageBusy && !fatal && !editingAddress
     function clearScene() {
+        if (problem===partialNote || problem===redrawNote) problem=""
         scene=null
         sceneIssue=""
         renderSample=null
@@ -244,15 +247,54 @@ Rectangle {
             overlap:"Some text is covered.",
             clipping:"Some content is clipped.",
             images:"Some image regions are too large, too numerous or unavailable.",
+            memory:"Pallida paused image capture to conserve memory.",
+            load:"The site failed to load an image.",
+            capture:"An image could not be captured.",
+            layout:"Some elements could not be drawn.",
             pending:"An image is still loading.",
             complex:"This layout exceeds the experiment’s limits."
         }[reason]||"")
     }
     function sampleReason() {
         if (nativeBlocked) return sceneExplanation(sceneIssue)
-        if (scene?.partial) return "Partial layout. "+sceneExplanation(scene.partial)
+        if (scene?.partial) {
+            const counts={memory:0,capture:0,load:0,layout:0,decode:0}
+            let images=0,lines=0
+            for (const part of scene.parts) {
+                if (part.kind==="missing") counts[part.reason]++
+                if (part.kind==="image") images++
+                if (part.kind==="text") lines++
+            }
+            const details=[]
+            if (counts.memory) details.push(counts.memory+" skipped for memory")
+            if (counts.load) details.push(counts.load+" failed to load")
+            if (counts.capture) details.push(counts.capture+" failed to capture")
+            if (counts.decode) details.push(counts.decode+" failed to display")
+            if (counts.layout) details.push(counts.layout+" unsupported")
+            if (!counts[scene.partial]) details.push(sceneExplanation(scene.partial))
+            return "Partial QML · "+lines+(lines===1?" text run":" text runs")+" · "+images+
+                   (images===1?" image region":" image regions")+"\n"+details.join(" · ")
+        }
         if (forceNative || !renderSample?.reason) return ""
         return "Standard is showing this page. "+sceneExplanation(renderSample.reason)
+    }
+    function retryRegion(x,y) {
+        if (!forceNative || !scene?.partial) return false
+        const px=x*scene.w,py=y*scene.h
+        for (let i=scene.parts.length-1;i>=0;i--) {
+            const p=scene.parts[i]
+            if (px<p.x || px>=p.x+p.w || py<p.y || py>=p.y+p.h) continue
+            if (p.kind!=="missing") return false
+            // Never send a blind click to a link underneath a missing tile.
+            if (p.reason==="load") notify("The image failed to load. Reload the page to try again.")
+            else if (p.reason==="layout") notify(sceneExplanation(p.reason))
+            else {
+                action("paint")
+                notify(redrawNote)
+            }
+            return true
+        }
+        return false
     }
     property var favorites: []
     property var tabList: []
@@ -455,7 +497,8 @@ Rectangle {
         if (r.status === "launch" && !restoring) status = starting
 
         if (r.status !== "page") return
-        if (!ready) problem = ""
+        if (!ready || problem===redrawNote || (problem===partialNote &&
+            (r.sceneIssue || (r.scene && !r.scene.partial)))) problem = ""
         site = r.site || "Pallida"
         address = r.address || ""
         tabs = r.tabs || 1
@@ -473,7 +516,7 @@ Rectangle {
             scene = !privateMode && options.developer && options.renderer && r.scene ? r.scene : null
             display.source = forceNative ? "" : r.image || ""
             renderSample = !privateMode && options.developer ? r.sample || null : null
-            if (firstPartial && !options.statusBar && !panels.visible) notify("Native QML drew a partial page.")
+            if (firstPartial && !options.statusBar && !panels.visible) notify(partialNote)
         } else if (privateMode) clearScene()
         restoring = false
         ready = true
@@ -770,6 +813,12 @@ Rectangle {
             sourceComponent:NativePage {
                 scene:root.scene
                 outlines:root.comparing && root.comparisonView===4
+                onDecodeFailed:failed=>{
+                    if (!root.forceNative || !root.scene) return
+                    const parts=root.scene.parts.map(p=>p.kind==="image" && failed.includes(p.source) ?
+                        {kind:"missing",reason:"decode",x:p.x,y:p.y,w:p.w,h:p.h} : p)
+                    root.scene=Object.assign({},root.scene,{parts:parts,partial:"decode"})
+                }
             }
         }
         Image {
@@ -880,6 +929,7 @@ Rectangle {
                 clearDrag()
                 if (Math.max(Math.abs(dx), Math.abs(dy)) < 14 * root.u) {
                     if (heldDown && root.reading) { root.setReading(false); return }
+                    if (root.retryRegion(start.x/width,start.y/height)) return
                     if (heldDown) {
                         panels.contextAt(start.x/width,start.y/height)
                         return

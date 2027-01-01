@@ -22,14 +22,15 @@ import (
 //go:embed scene.js
 var layoutFunction string
 
-// The native experiment can draw more than the six image regions allowed
-// in Compare. Keep a hard ceiling on captures and temporary layer files.
-const maxSceneImages = 16
+// Bound the size of the QML object tree. Image allocation has a separate
+// budget based on live memory and decoded pixels, independent of count.
+const maxSceneParts = 260
 
 // Only these fixed data types cross the AppLoad boundary. No HTML, QML,
 // script, remote URL or filename from a page is ever evaluated by Qt.
 type drawItem struct {
 	Kind      string  `json:"kind"`
+	Reason    string  `json:"reason,omitempty"`
 	X         float64 `json:"x"`
 	Y         float64 `json:"y"`
 	W         float64 `json:"w"`
@@ -76,7 +77,7 @@ func rendererMode(developer bool, name string) string {
 }
 
 func (s *pageScene) valid() bool {
-	if s.W < 1 || s.H < 1 || s.W > 8192 || s.H > 8192 || !sceneColor(s.Paper) || len(s.Parts) > 260 {
+	if s.W < 1 || s.H < 1 || s.W > 8192 || s.H > 8192 || !sceneColor(s.Paper) || len(s.Parts) > maxSceneParts {
 		return false
 	}
 	images, text := 0, 0
@@ -96,6 +97,11 @@ func (s *pageScene) valid() bool {
 			if !fill || !border || p.Radius < 0 || p.Radius > 65536 || p.JPEG != "" {
 				return false
 			}
+		case "missing":
+			if s.Partial == "" || p.JPEG != "" || (p.Reason != "memory" && p.Reason != "capture" && p.Reason != "load" && p.Reason != "layout") {
+				return false
+			}
+			fallthrough
 		case "image":
 			images++
 			if p.X < 0 || p.Y < 0 || p.X+p.W > float64(s.W) || p.Y+p.H > float64(s.H) {
@@ -105,7 +111,7 @@ func (s *pageScene) valid() bool {
 			return false
 		}
 	}
-	return images <= maxSceneImages && (text > 0 || images > 0) && text <= 32768
+	return (text > 0 || images > 0) && text <= 32768
 }
 
 func (s *pageScene) printable() bool {
@@ -176,37 +182,23 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 	key.SetSeed(sceneSeed)
 	key.WriteString(msg.Document)
 	key.WriteString(raw)
-	total := 0
-	kept := s.Parts[:0]
-	for _, p := range s.Parts {
-		if p.Kind != "image" {
-			kept = append(kept, p)
-			continue
-		}
-		if total > 5<<20 {
-			continue // The previous capture already exhausted the layer budget.
-		}
-		var shot struct{ Data string }
-		err := b.call("browsingContext.captureScreenshot", object{
-			"context": b.tab, "origin": "viewport",
-			"clip":   object{"type": "box", "x": p.X, "y": p.Y, "width": p.W, "height": p.H},
-			"format": object{"type": "image/jpeg", "quality": float64(b.frameQuality()) / 100},
-		}, &shot)
-		total += len(shot.Data)
-		if err != nil || shot.Data == "" || total > 5<<20 {
-			if b.renderer != "native" {
+	if b.renderer == "native" {
+		b.nativeImages(&s, &key)
+	} else {
+		total := 0
+		for i := range s.Parts {
+			p := &s.Parts[i]
+			if p.Kind != "image" {
+				continue
+			}
+			data, err := b.regionJPEG(*p)
+			total += len(data)
+			if err != nil || data == "" || total > 5<<20 {
 				return nil, "images"
 			}
-			s.Partial = "images"
-			continue
+			p.JPEG = data
+			key.WriteString(data)
 		}
-		p.JPEG = shot.Data
-		kept = append(kept, p)
-		key.WriteString(p.JPEG)
-	}
-	s.Parts = kept
-	if !s.valid() {
-		return nil, "images"
 	}
 	s.Key = strconv.FormatUint(key.Sum64(), 16)
 	return &s, s.Partial
@@ -217,11 +209,17 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 func (u *update) measureFrame(mode, reason string) {
 	size := base64.StdEncoding.DecodedLen(len(u.Frame))
 	if u.Scene != nil {
-		data, _ := json.Marshal(u.Scene)
-		size += len(data)
-		for _, p := range u.Scene.Parts {
-			size += base64.StdEncoding.DecodedLen(len(p.JPEG)) - len(p.JPEG)
+		// Don't copy every base64 payload just to measure the frame.
+		meta := *u.Scene
+		meta.Parts = append([]drawItem(nil), meta.Parts...)
+		for i, p := range meta.Parts {
+			if p.JPEG != "" {
+				size += base64.StdEncoding.DecodedLen(len(p.JPEG)) + len(`,"jpeg":""`)
+				meta.Parts[i].JPEG = ""
+			}
 		}
+		data, _ := json.Marshal(meta)
+		size += len(data)
 	} else if mode != "native" {
 		mode = "standard"
 	}
@@ -250,8 +248,8 @@ func (u *update) fingerprint(seed maphash.Seed) uint64 {
 func scenePath(dir string, seq, slot int) string {
 	return filepath.Join(dir, fmt.Sprintf("%d-%d.jpg", seq, slot))
 }
-func removeScene(dir string, seq int) {
-	for i := 0; i < maxSceneImages; i++ {
+func removeScene(dir string, seq, slots int) {
+	for i := 0; i < slots; i++ {
 		os.Remove(scenePath(dir, seq, i))
 	}
 }
@@ -260,24 +258,30 @@ func sceneFiles(dir string, seq int, msg *update) error {
 		return browserError("invalid scene")
 	}
 	slot := 0
+	var spent int64
 	for i := range msg.Scene.Parts {
 		p := &msg.Scene.Parts[i]
 		if p.Kind != "image" {
 			continue
 		}
-		if len(p.JPEG) > 5<<20 {
-			return browserError("invalid image")
-		}
-		data, err := base64.StdEncoding.DecodeString(p.JPEG)
-		if err != nil {
-			return err
-		}
-		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
-		if err != nil || cfg.Width*cfg.Height > 4100000 {
-			return browserError("invalid image")
+		// Validate the total again on the host before handing files to
+		// the tablet shell. The shell is outside the browser's cgroup.
+		if msg.Frame == "" {
+			cost := imageCost(imagePixels(p.JPEG), int64(len(p.JPEG)))
+			if cost > maxSceneMemory-spent {
+				p.skip("memory")
+				msg.Scene.Partial = "memory"
+				continue
+			}
+			spent += cost
 		}
 		name := scenePath(dir, seq, slot)
-		if err = os.WriteFile(name, data, 0600); err != nil {
+		if err := writeLayer(name, p.JPEG); err != nil {
+			if msg.Frame == "" {
+				p.skip("capture")
+				msg.Scene.Partial = "capture"
+				continue
+			}
 			return err
 		}
 		p.JPEG = ""
@@ -285,6 +289,24 @@ func sceneFiles(dir string, seq int, msg *update) error {
 		slot++
 	}
 	return nil
+}
+
+func writeLayer(name, data string) error {
+	if len(data) > 8<<20 {
+		return browserError("invalid image")
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return err
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width*cfg.Height > 4100000 {
+		return browserError("invalid image")
+	}
+	if err = os.WriteFile(name, raw, 0600); err != nil {
+		os.Remove(name)
+	}
+	return err
 }
 
 func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) error {

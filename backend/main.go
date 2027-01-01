@@ -279,7 +279,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 		}
 	}()
 	seq := 0
-	var layers [3]bool
+	var layers [3]int
 	privateFrames := false
 	disk, root := base, libraryRoot
 	if runtime.GOARCH != "arm64" {
@@ -566,10 +566,15 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 			}
 			if msg.Frame != "" || msg.Scene != nil {
 				seq++
-				if layers[seq%3] {
-					removeScene(dir, seq-3)
+				removeScene(dir, seq-3, layers[seq%3])
+				layers[seq%3] = 0
+				if msg.Scene != nil {
+					for _, p := range msg.Scene.Parts {
+						if p.Kind == "image" {
+							layers[seq%3]++
+						}
+					}
 				}
-				layers[seq%3] = msg.Scene != nil
 			}
 			if err := frameFile(dir, seq, &msg); err != nil {
 				return err

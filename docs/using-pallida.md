@@ -105,9 +105,13 @@ Open **Settings → Developer Options → Rendering engine**. Changing the engin
 - **Native QML** stays selected until you change it or turn off developer mode. It draws text, backgrounds and images separately, using the browser’s layout and input handling. Photos, illustrations and some controls still use JPEG images. Text spacing may change and complex pages can take longer to draw.
 - **Compare** prepares both versions when available. Tap **Standard**, **Native**, **Overlay**, **Changes** or **Bounds** at the bottom of the page, or press **Ctrl+1** through **Ctrl+5** in that order. Overlay superimposes the two versions. Changes darkens areas that differ. Bounds outlines each piece of the native layout. Leave Full Screen to see the controls. Compare shows Standard alone on private pages and unsupported layouts.
 
-**Native QML never switches to Standard automatically.** If it can draw only part of the page, the status bar shows **Partial QML**. For private pages, protected forms and layouts it can’t draw, Pallida explains why. Tap **Retry** to redraw the current page in QML without reloading it. **Use Standard** changes your saved engine choice and redraws the same page.
+**Native QML never switches to Standard automatically.** If it can draw only part of the page, the status bar shows **Partial QML**. Pallida keeps visible text and images where it can, even if some visual effects are missing.
 
-**Latest frame** in the engine menu shows the capture time, approximate frame size, browser memory when available and any layout limitation. Test each engine separately for speed. Compare does both jobs. In Native QML the resolution readout shows the browser layout dimensions in CSS pixels.
+- Large images can appear in several pieces. If memory is low, Pallida marks the pieces it skipped. Tap a **Retry** marker to redraw the page without reloading it. Small markers show an ×.
+- **Image failed to load** means the browser could not load the image from the site. Use **Reload** to request the page again.
+- Private pages, protected forms and layouts with no usable content show an explanation. **Retry** tries Native QML again. **Use Standard** changes your saved engine choice and redraws the same page.
+
+**Latest frame** in the engine menu shows capture time, approximate frame size and browser memory when available. For a partial page it also shows how many text fragments and image regions were drawn and why any regions were skipped. Test each engine separately for speed. Compare does both jobs. In Native QML the resolution readout shows the browser layout dimensions in CSS pixels.
 
 When the native layout is complete and contains text, **Menu → Save as PDF → Visible area with text** saves the current view with searchable text. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again. The usual **Visible area** option still saves an image.
 
