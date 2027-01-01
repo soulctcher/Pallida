@@ -1727,7 +1727,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
                 onClicked:panes.load("setRenderer","standard")
             }
             Entry {
-                label:"Native QML";caption:"Draw text and images separately."
+                label:"Native QML";caption:"Force QML, even on complex pages."
                 tail:panes.shell.options.renderer==="native"?"Selected":""
                 onClicked:panes.load("setRenderer","native")
             }
@@ -1738,7 +1738,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             }
             Rule {}
             Caption {
-                text:"Native QML is experimental. Private tabs and unsupported layouts use Standard. In Compare, tap a view or press Ctrl+1 through Ctrl+5. Changes shows differences in dark ink."
+                text:"Native QML never switches to Standard on its own. Some pages may be incomplete. In Compare, tap a view or press Ctrl+1 through Ctrl+5. Changes shows differences in dark ink."
             }
             Caption {text:"Latest frame";font.weight:Font.DemiBold;topPadding:7*panes.u}
             Caption {text:panes.shell.sampleCaption()}

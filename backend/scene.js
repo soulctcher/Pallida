@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Runs only in the isolated developer sandbox. Return data, never markup,
 // page URLs, input values, or page-supplied paths. Gecko keeps hit testing.
-(() => {
+((forced = false) => {
     const w = innerWidth, h = innerHeight, parts = []
     let nodes = 0, chars = 0, reads = 0
     const crops = []
+    let partial = ""
     const viewport = {left:0,top:0,right:w,bottom:h}
     let clip = viewport
     const stop = reason => { throw reason }
@@ -22,10 +23,17 @@
         const x=Math.min(a.x,b.x), y=Math.min(a.y,b.y)
         return {x,y,w:Math.max(a.x+a.w,b.x+b.w)-x,h:Math.max(a.y+a.h,b.y+b.h)-y}
     }
-    function raster(r, pad=0) {
+    function raster(r, pad=0, media=false) {
         if (!visible(r)) return
         const box=clipped({left:r.left-pad,top:r.top-pad,right:r.right+pad,bottom:r.bottom+pad})
-        if (area(box) > w*h*.7 || crops.length>=70) stop("images")
+        // A single photo, canvas or comic page can fill the viewport.
+        // Never substitute an image of the whole application layout.
+        if (area(box)>w*h*.7 && !(forced && media)) stop("images")
+        if (crops.length>=70) {
+            if (!forced) stop("images")
+            partial="images"
+            return
+        }
         // Adjacent thumbnails can share a capture without including the
         // heading above or the next row. Bound the gaps to avoid large slabs.
         if (box.h >= 32) {
@@ -51,12 +59,25 @@
                     const extra=area(u)-area(crops[i])-area(crops[j])
                     if (extra<cost) {cost=extra;pair={i,j,u}}
                 }
-                if (pair && cost < w*h*(crops.length>5 ? .04 : .008)) {
+                if (pair && cost < w*h*(crops.length>5 ? .04 : .008) &&
+                    (!forced || area(pair.u)<=w*h*.7 ||
+                     area(pair.u)===Math.max(area(crops[pair.i]),area(crops[pair.j])))) {
                     crops[pair.j]=pair.u
                     crops.splice(pair.i,1)
                     continue
                 }
-                if (crops.length>6) stop("images")
+                if (!forced && crops.length>6) stop("images")
+                // Keep one large media item, but bound overlapping layers
+                // before requesting the images from the browser.
+                if (forced && (crops.length>16 || crops.reduce((n,b)=>n+area(b),0)>w*h*1.25)) {
+                    crops.sort((a,b)=>area(b)-area(a))
+                    let remaining=w*h*1.25
+                    for (let i=0;i<crops.length;i++) {
+                        if (i>=16 || area(crops[i])>remaining) crops.splice(i--,1)
+                        else remaining-=area(crops[i])
+                    }
+                    partial="images"
+                }
                 const prev=active.length
                 active=active.filter(p=>{
                     if (p.kind!=="text") return true
@@ -67,18 +88,22 @@
                 })
                 if (active.length===prev) break
             }
-            if (crops.reduce((sum,b)=>sum+area(b),0)>w*h*.89) stop("images")
+            if (!forced && crops.reduce((sum,b)=>sum+area(b),0)>w*h*.89) stop("images")
             active=active.filter(p=>!crops.some(b=>b.x<=p.x && b.y<=p.y && b.x+b.w>=p.x+p.w && b.y+b.h>=p.y+p.h))
             for (const b of crops) active.push({kind:"image",...b})
         }
-        if (!active.some(p=>p.kind==="text")) stop("noText")
+        if (!active.some(p=>p.kind==="text" || (forced && p.kind==="image"))) stop(partial || "noText")
         return active
     }
     const solids = new Map()
     function color(value,opacity=1) {
         if (value === "rgba(0, 0, 0, 0)") return ""
         if (opacity===1 && solids.has(value)) return solids.get(value)
-        if (!/^rgba?\(\d+, \d+, \d+(, [\d.]+)?\)$/.test(value)) stop("effects")
+        if (!/^rgba?\(\d+, \d+, \d+(, [\d.]+)?\)$/.test(value)) {
+            if (!forced) stop("effects")
+            partial="effects"
+            return "#333333"
+        }
         const rgb = value.match(/[\d.]+/g).map(Number)
         const alpha = opacity*(rgb[3]??1)
         if (alpha===0) return ""
@@ -98,7 +123,7 @@
                 Object.assign(p,box)
             }
         }
-        if (parts.length >= 260) stop("complex")
+        if (parts.length >= (forced ? 244 : 260)) stop("complex")
         if (p.w > 0 && p.h > 0) parts.push(p)
     }
     function family(s) {
@@ -192,7 +217,7 @@
         }
         if (e.isContentEditable || e.matches("input[type=password],dialog")) stop("interactive")
         if (e.matches("input,select,textarea,button,video,audio,iframe,object,embed,img,svg,canvas")) {
-            raster(r)
+            raster(r,0,e.matches("img,svg,canvas,video"))
             return
         }
         // Scrollable application shells can fill most of the window. Clip
@@ -202,14 +227,22 @@
             s.clipPath !== "none" || s.maskImage !== "none" || s.mixBlendMode !== "normal" ||
             s.backgroundImage !== "none" || s.boxShadow !== "none" || (!container && s.position === "fixed") ||
             s.position === "sticky" || s.clip !== "auto") {
-            raster(r,s.boxShadow!=="none"?4:0)
-            return
+            if (!forced || !container || s.clipPath!=="none" || s.maskImage!=="none" || s.clip!=="auto") {
+                raster(r,s.boxShadow!=="none"?4:0)
+                return
+            }
+            // Descend through a large styled wrapper in forced mode. Keep
+            // the children's measured positions even if the effect is lost.
+            partial="effects"
         }
         if (e.matches("li") && s.listStyleType !== "none")
             raster({left:r.left-28,top:r.top,right:r.left,bottom:r.top+parseFloat(s.fontSize)*1.6,width:28,height:24})
         for (const pseudo of ["::before","::after"]) {
             const value = getComputedStyle(e,pseudo).content
-            if (value !== "none" && value !== "normal" && value!=='""') {raster(r);return}
+            if (value !== "none" && value !== "normal" && value!=='""') {
+                if (!forced || !container) {raster(r);return}
+                partial="effects"
+            }
         }
         const scrollport = e !== document.documentElement && e !== document.body &&
             ((s.overflowX !== "visible" && e.scrollWidth > e.clientWidth) ||
@@ -259,8 +292,18 @@
         if (document.querySelector("input[type=password], [contenteditable=true]")) stop("interactive")
         rootColor = color(getComputedStyle(document.documentElement).backgroundColor)
         paper = rootColor || color(getComputedStyle(document.body).backgroundColor) || "#ffffff"
-        walk(document.documentElement)
-        return JSON.stringify({w,h,paper,parts:finish()})
+        try {
+            walk(document.documentElement)
+        } catch (error) {
+            // Return a bounded prefix for large pages. Never keep a
+            // partial result for protected content or unexpected errors.
+            if (!forced || error!=="complex") throw error
+            partial="complex"
+            clip=viewport
+        }
+        const result={w,h,paper,parts:finish()}
+        if (partial) result.partial=partial
+        return JSON.stringify(result)
     } catch (error) {
         return typeof error === "string" ? error : "complex"
     }

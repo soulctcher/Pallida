@@ -22,7 +22,9 @@ import (
 //go:embed scene.js
 var layoutFunction string
 
-var extractScene = strings.TrimSpace(layoutFunction) + "()"
+// The native experiment can draw more than the six image regions allowed
+// in Compare. Keep a hard ceiling on captures and temporary layer files.
+const maxSceneImages = 16
 
 // Only these fixed data types cross the AppLoad boundary. No HTML, QML,
 // script, remote URL or filename from a page is ever evaluated by Qt.
@@ -47,11 +49,12 @@ type drawItem struct {
 	Source    string  `json:"source,omitempty"`
 }
 type pageScene struct {
-	W     int        `json:"w"`
-	H     int        `json:"h"`
-	Paper string     `json:"paper"`
-	Parts []drawItem `json:"parts"`
-	Key   string     `json:"key"`
+	Partial string     `json:"partial,omitempty"`
+	W       int        `json:"w"`
+	H       int        `json:"h"`
+	Paper   string     `json:"paper"`
+	Parts   []drawItem `json:"parts"`
+	Key     string     `json:"key"`
 }
 type renderSample struct {
 	Mode    string `json:"mode"`
@@ -102,12 +105,24 @@ func (s *pageScene) valid() bool {
 			return false
 		}
 	}
-	return images <= 6 && text > 0 && text <= 32768
+	return images <= maxSceneImages && (text > 0 || images > 0) && text <= 32768
+}
+
+func (s *pageScene) printable() bool {
+	if s != nil && s.Partial == "" {
+		for _, p := range s.Parts {
+			if p.Kind == "text" && p.Text != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (b *browser) sceneAllowed(msg *update) bool {
-	return b.renderer != "" && !msg.Private && !msg.Editing && !msg.Reader && msg.Document != "" &&
-		msg.Active == b.tab && !msg.Loading && (strings.HasPrefix(msg.Address, "https://") || strings.HasPrefix(msg.Address, "http://"))
+	return b.renderer != "" && !msg.Private && msg.Document != "" && msg.Active == b.tab &&
+		(b.renderer == "native" || !msg.Editing && !msg.Reader && !msg.Loading) &&
+		(strings.HasPrefix(msg.Address, "https://") || strings.HasPrefix(msg.Address, "http://"))
 }
 
 // Integrate with the existing isolated viewport query. Only cache the
@@ -120,10 +135,11 @@ func (b *browser) layoutProbe(msg *update) string {
 	if b.sceneDocument != msg.Document {
 		install = "globalThis.pallidaLayout=" + layoutFunction + "\n"
 	}
-	return `if (!editing && !reader) {
+	forced := strconv.FormatBool(b.renderer == "native")
+	return `if (` + forced + ` || !editing && !reader) {
             const start=performance.now()
             ` + install + `
-            result.scene=globalThis.pallidaLayout?.()
+            result.scene=globalThis.pallidaLayout?.(` + forced + `)
             result.layoutMS=Math.round(performance.now()-start)
         }`
 }
@@ -132,11 +148,15 @@ func (b *browser) layoutProbe(msg *update) string {
 // authenticated pixels, with no second HTTP request from the tablet UI.
 func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 	if !b.sceneAllowed(msg) {
+		if msg.Private {
+			return nil, "private"
+		}
 		return nil, "page"
 	}
 	if raw == "" {
 		var reply struct{ Result struct{ Value string } }
-		if err := b.call("script.evaluate", object{"expression": extractScene, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply); err != nil {
+		extract := strings.TrimSpace(layoutFunction) + "(" + strconv.FormatBool(b.renderer == "native") + ")"
+		if err := b.call("script.evaluate", object{"expression": extract, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply); err != nil {
 			return nil, "page"
 		}
 		raw = reply.Result.Value
@@ -157,10 +177,14 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 	key.WriteString(msg.Document)
 	key.WriteString(raw)
 	total := 0
-	for i := range s.Parts {
-		p := &s.Parts[i]
+	kept := s.Parts[:0]
+	for _, p := range s.Parts {
 		if p.Kind != "image" {
+			kept = append(kept, p)
 			continue
+		}
+		if total > 5<<20 {
+			continue // The previous capture already exhausted the layer budget.
 		}
 		var shot struct{ Data string }
 		err := b.call("browsingContext.captureScreenshot", object{
@@ -170,13 +194,22 @@ func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
 		}, &shot)
 		total += len(shot.Data)
 		if err != nil || shot.Data == "" || total > 5<<20 {
-			return nil, "images"
+			if b.renderer != "native" {
+				return nil, "images"
+			}
+			s.Partial = "images"
+			continue
 		}
 		p.JPEG = shot.Data
+		kept = append(kept, p)
 		key.WriteString(p.JPEG)
 	}
+	s.Parts = kept
+	if !s.valid() {
+		return nil, "images"
+	}
 	s.Key = strconv.FormatUint(key.Sum64(), 16)
-	return &s, ""
+	return &s, s.Partial
 }
 
 // Measure the independent paths before Qt. Compare includes BOTH captures
@@ -189,7 +222,7 @@ func (u *update) measureFrame(mode, reason string) {
 		for _, p := range u.Scene.Parts {
 			size += base64.StdEncoding.DecodedLen(len(p.JPEG)) - len(p.JPEG)
 		}
-	} else {
+	} else if mode != "native" {
 		mode = "standard"
 	}
 	sample := &renderSample{Mode: mode, Reason: reason, Capture: u.captureMS, Bytes: size}
@@ -201,6 +234,9 @@ func (u *update) measureFrame(mode, reason string) {
 }
 
 func (u *update) fingerprint(seed maphash.Seed) uint64 {
+	if u.SceneIssue != "" {
+		return maphash.String(seed, u.Document+"\x00"+u.SceneIssue)
+	}
 	if u.Scene == nil {
 		return maphash.String(seed, u.Frame)
 	}
@@ -215,7 +251,7 @@ func scenePath(dir string, seq, slot int) string {
 	return filepath.Join(dir, fmt.Sprintf("%d-%d.jpg", seq, slot))
 }
 func removeScene(dir string, seq int) {
-	for i := 0; i < 6; i++ {
+	for i := 0; i < maxSceneImages; i++ {
 		os.Remove(scenePath(dir, seq, i))
 	}
 }
@@ -258,7 +294,13 @@ func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) erro
 	if b.renderer != "" {
 		msg.Scene, reason = b.scene(msg, layout)
 	}
-	if msg.Scene == nil || b.renderer == "compare" {
+	// Native is an explicit developer override. An unavailable layout is
+	// a display state, never a request for a Standard viewport capture.
+	if b.renderer == "native" && msg.Scene == nil {
+		msg.SceneIssue = reason
+		msg.Timing = nil
+	}
+	if b.renderer != "native" {
 		var shot struct{ Data string }
 		err := b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(quality) / 100}}, &shot)
 		if err != nil {

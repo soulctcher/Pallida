@@ -44,7 +44,7 @@ Rectangle {
             if (t) lastSerial=Math.max(lastSerial,t.serial)
             return
         }
-        if (r.private || !r.address || shell.awaitingNavigation) {
+        if (r.private || r.sceneIssue || !r.address || shell.awaitingNavigation) {
             reset()
             return
         }
@@ -179,7 +179,9 @@ Rectangle {
         text:bar.shell.fatal?"Stopped":bar.shell.pageBusy?bar.shell.navigationText:
              !bar.shell.ready?"Starting…":bar.shell.privateMode?"Private Browsing":
              bar.pending?"Rendering…":!bar.shell.options.renderer?"Ready":
-             bar.shell.comparing?"Compare":bar.shell.scene?"Native QML":"Standard"
+             bar.shell.forceNative?(bar.shell.nativeBlocked?(bar.shell.sceneIssue?"QML unavailable":"Rendering…"):
+                                    bar.shell.scene?.partial?"Partial QML":"Native QML"):
+             bar.shell.comparing?"Compare":"Standard"
     }
     readonly property bool showTimes: enabledLog && !shell.privateMode && !shell.pageBusy &&
         (!!shell.options.showLoad || !!shell.options.showRender || !!shell.options.showTotal)

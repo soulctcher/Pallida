@@ -25,7 +25,7 @@ func (b *browser) printScene(key string) (update, error) {
 		return update{}, fail
 	}
 	s, _ := b.scene(&msg, "")
-	if s == nil || s.Key != key {
+	if !s.printable() || s.Key != key {
 		return update{}, fail
 	}
 	title := "Visible area"

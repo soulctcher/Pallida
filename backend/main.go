@@ -111,6 +111,7 @@ type update struct {
 	Fatal     bool              `json:"fatal,omitempty"`
 	Tabs      int               `json:"tabs,omitempty"`
 
+	SceneIssue        string     `json:"sceneIssue,omitempty"`
 	ImportUnavailable bool       `json:"importUnavailable,omitempty"`
 	Library           *tabletAPI `json:"library,omitempty"`
 }
@@ -543,6 +544,12 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				continue
 			}
 			msg.PDF = ""
+			// A frame can already be in flight when the renderer changes.
+			// Never show an old JPEG or native error after switching modes.
+			if msg.Status == "page" && (options.Renderer == "native" && msg.Frame != "" ||
+				options.Renderer != "native" && (msg.SceneIssue != "" || msg.Scene != nil && msg.Frame == "")) {
+				continue
+			}
 			if msg.Scene != nil && (options.Renderer == "" || !options.Developer) {
 				continue
 			}

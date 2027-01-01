@@ -210,13 +210,19 @@ Rectangle {
     readonly property string defaultLayout: "back,forward,reload,home,address,keyboard"
     property var options: ({home:"",layout:defaultLayout,bar:false,folder:""})
     property var scene: null
+    property string sceneIssue: ""
+    readonly property bool forceNative: !!options.developer && options.renderer==="native"
+    readonly property bool nativeBlocked: forceNative && !scene && ready && !fatal &&
+                                           site!=="New Tab" && site!=="Private Browsing"
     property var renderSample: null
     property int comparisonView: 1
     readonly property bool comparing: !!scene && options.renderer==="compare" && !!display.source.toString()
-    readonly property bool canPrintScene: !!scene && !!options.developer && !!options.renderer &&
+    readonly property bool canPrintScene: !!scene && !scene.partial && scene.parts.some(p=>p.kind==="text") &&
+                                           !!options.developer && !!options.renderer &&
                                            !privateMode && !pageBusy && !fatal && !editingAddress
     function clearScene() {
         scene=null
+        sceneIssue=""
         renderSample=null
         comparisonView=1
     }
@@ -227,21 +233,26 @@ Rectangle {
         const size=s.bytes<1024?s.bytes+" B":(s.bytes/1024).toFixed(1)+" KiB"
         return name+"  ·  "+s.capture+" ms  ·  "+size+(s.kib?"  ·  "+Math.round(s.kib/1024)+" MiB":"")
     }
-    function sampleReason() {
-        const reason=renderSample?.reason
-        if (!reason) return ""
-        return "Standard is showing this page. "+({
-            page:"This view needs the browser image.",
-            noText:"There is no visible HTML text.",
-            interactive:"This view has interactive or protected content.",
-            effects:"Some visual effects need the browser image.",
-            typography:"This text style needs the browser image.",
+    function sceneExplanation(reason) {
+        return ({
+            page:"This view has no available web layout.",
+            private:"Private tabs don’t share page content with Native QML.",
+            noText:"No supported text or images are visible.",
+            interactive:"This page contains a protected form or editor.",
+            effects:"Some visual effects are unsupported.",
+            typography:"Some text styles are unsupported.",
             overlap:"Some text is covered.",
             clipping:"Some content is clipped.",
-            images:"There are too many or unavailable images.",
+            images:"Some image regions are too large, too numerous or unavailable.",
             pending:"An image is still loading.",
             complex:"This layout exceeds the experiment’s limits."
         }[reason]||"")
+    }
+    function sampleReason() {
+        if (nativeBlocked) return sceneExplanation(sceneIssue)
+        if (scene?.partial) return "Partial layout. "+sceneExplanation(scene.partial)
+        if (forceNative || !renderSample?.reason) return ""
+        return "Standard is showing this page. "+sceneExplanation(renderSample.reason)
     }
     property var favorites: []
     property var tabList: []
@@ -255,7 +266,7 @@ Rectangle {
     })
     function tool(name) {
         switch(name) {
-        case "keyboard":keyboardOpen=!keyboardOpen;break
+        case "keyboard":if (!nativeBlocked) keyboardOpen=!keyboardOpen;break
         case "new":action("newTab");break
         case "private":action("privateTab");break
         case "full":setReading(true);break
@@ -348,8 +359,10 @@ Rectangle {
         if (r.options) {
             const toggle = r.status==="setDisplay" && !!options.developer!==!!r.options.developer
             if (r.options.renderer!==options.renderer || !r.options.developer) {
-                comparisonView=1
-                renderSample=null
+                if (options.renderer || r.options.renderer) {
+                    clearScene()
+                    display.source=""
+                }
                 timings.reset()
             }
             options = r.options
@@ -448,16 +461,25 @@ Rectangle {
         tabs = r.tabs || 1
         singlePage = !!r.reader
         if (!ready) timings.note("First browser frame received")
-        if (r.image || r.scene) {
+        if (forceNative && r.sceneIssue) {
+            scene=null
+            display.source=""
+            renderSample=privateMode?null:r.sample||(sceneIssue===r.sceneIssue?renderSample:null)
+            sceneIssue=r.sceneIssue
+            if (!editingAddress && !panels.visible && !finding) keyboardOpen=false
+        } else if (r.scene || (r.image && !forceNative)) {
+            const firstPartial=!!r.scene?.partial && !scene?.partial
+            sceneIssue=""
             scene = !privateMode && options.developer && options.renderer && r.scene ? r.scene : null
-            display.source = r.image || ""
+            display.source = forceNative ? "" : r.image || ""
             renderSample = !privateMode && options.developer ? r.sample || null : null
+            if (firstPartial && !options.statusBar && !panels.visible) notify("Native QML drew a partial page.")
         } else if (privateMode) clearScene()
         restoring = false
         ready = true
         status = awaitingNavigation || r.loading ? loadingText : ""
         timings.page(r)
-        if (!panels.visible && !editingAddress && !finding && (tappedPage || fieldFocused !== !!r.editing)) {
+        if (!nativeBlocked && !panels.visible && !editingAddress && !finding && (tappedPage || fieldFocused !== !!r.editing)) {
             if (r.editing && tappedPage) keyboardOpen = true
             else if (!r.editing) keyboardOpen = false
         }
@@ -501,7 +523,11 @@ Rectangle {
     function key(value) {
         if (panels.visible) { panels.key(value); return }
         if (finding) {finder.key(value);return}
-        if (!editingAddress) { action("key", value); return }
+        if (!editingAddress) {
+            if (!nativeBlocked) action("key", value)
+            else if (sceneIssue && !loading) nativeNotice.handle(value)
+            return
+        }
         if (value === "Enter") { suggestions.accept(); return }
         if (value === "Esc") { suggestions.cancelCompletion(); return }
         if (value === "Tab") { suggestions.move(1); return }
@@ -748,6 +774,7 @@ Rectangle {
         }
         Image {
             id: display
+            objectName:"standardFrame"
             opacity:!root.scene || (root.comparing && root.comparisonView===0) ? 1 :
                     root.comparing && root.comparisonView===2 ? .5 : 0
             anchors.fill: parent
@@ -833,7 +860,7 @@ Rectangle {
             Timer {id:panWait;interval:3000;onTriggered:pageInput.clearDrag()}
             anchors.fill: parent
             guard: root
-            enabled: root.ready && !root.fatal && !panels.visible
+            enabled: root.ready && !root.fatal && !root.nativeBlocked && !panels.visible
             acceptTouch:false
             allowDrag: true
             holdMenu: !root.reading && !root.editingAddress
@@ -874,6 +901,61 @@ Rectangle {
             enabled:pageInput.enabled
             shell:root
             surface:pageInput
+        }
+        Column {
+            id:nativeNotice
+            objectName:"nativeNotice"
+            visible:root.nativeBlocked && !!root.sceneIssue && !root.editingAddress
+            anchors.centerIn:parent
+            width:Math.min(parent.width-36*root.u,455*root.u)
+            spacing:13*root.u
+            property bool standardSelected:false
+            onVisibleChanged:standardSelected=false
+            function handle(key) {
+                if (key==="Right" || key==="Left" || key==="Tab" || key==="Shift+Tab")
+                    standardSelected=!standardSelected
+                else if (key==="Enter" || key===" ") {
+                    if (standardSelected) useStandard.tapped()
+                    else retryNative.tapped()
+                }
+            }
+            Text {
+                width:parent.width
+                horizontalAlignment:Text.AlignHCenter
+                text:root.loading?"Loading page…":"Native QML unavailable"
+                font.family:"Noto Sans";font.weight:Font.DemiBold;font.pixelSize:23*root.u
+            }
+            Text {
+                visible:!root.loading
+                width:parent.width
+                horizontalAlignment:Text.AlignHCenter
+                text:root.sceneExplanation(root.sceneIssue)
+                font.family:"Noto Sans";font.pixelSize:17*root.u
+                wrapMode:Text.WordWrap
+            }
+            Row {
+                visible:!root.loading
+                anchors.horizontalCenter:parent.horizontalCenter
+                spacing:12*root.u
+                Tool {
+                    id:retryNative
+                    label:"Retry";framed:true;width:108*root.u
+                    selected:!nativeNotice.standardSelected
+                    onTapped:root.action("paint")
+                }
+                Tool {
+                    id:useStandard
+                    label:"Use Standard";framed:true;width:150*root.u
+                    selected:nativeNotice.standardSelected
+                    onTapped:root.request({op:"setRenderer",value:"standard"})
+                }
+            }
+            Tool {
+                visible:root.reading
+                anchors.horizontalCenter:parent.horizontalCenter
+                label:"Exit Full Screen";framed:true;width:170*root.u
+                onTapped:root.setReading(false)
+            }
         }
         Rectangle {
             objectName:"compareStrip"
