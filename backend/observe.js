@@ -3,6 +3,38 @@
   // Send only boolean display hints from the isolated sandbox. Never pass
   // a URL, page text, event object or form value to the controls.
   let opening = false
+  let activated = 0, routePaint = 0
+  // This named BiDi sandbox is shared with the viewport query in capture().
+  // Read only timestamps. Do not forward resource names or performance entries.
+  if (self === top) globalThis.pallidaTimings = (start, stop, since) => {
+    const clock = performance.timeOrigin
+    let drawn = 0, received = 0
+    if (since) {
+      // Same-document views have no new Paint Timing entries. Use the first
+      // animation frame following the trusted link's content change.
+      if (activated >= since) drawn = routePaint
+      received = stop
+    } else {
+      const paints = performance.getEntriesByType("paint")
+      const first = paints.find(p=>p.name==="first-paint") ||
+                    paints.find(p=>p.name==="first-contentful-paint")
+      if (first) drawn = Math.round(clock+first.startTime)
+      const nav = performance.getEntriesByType("navigation")[0]
+      if (nav?.responseEnd) received = Math.round(clock+nav.responseEnd)
+    }
+    // Include the dependencies of this page, including images, CSS, fonts
+    // and script-driven views. Ignore beacons, favicons and later polling.
+    for (const entry of performance.getEntriesByType("resource")) {
+      const kind = entry.initiatorType
+      if (kind==="beacon" || kind==="other" || !entry.responseEnd) continue
+      const begin = Math.round(clock+entry.startTime)
+      if (begin < (since || start)) continue
+      if (begin > stop && !["img","image","css","link","script","iframe"].includes(kind)) continue
+      if (since && (kind==="fetch" || kind==="xmlhttprequest")) continue
+      received = Math.max(received,Math.round(clock+entry.responseEnd))
+    }
+    return {drawn,received}
+  }
   if (self === top) addEventListener("click", event => {
     if (!event.isTrusted || event.button !== 0 || document.hidden) return
     const path = event.composedPath()
@@ -31,6 +63,8 @@
     // Capture precedes site handlers, including ones that replace a full
     // navigation with a delayed fetch and history.pushState().
     opening = true
+    activated = Date.now()
+    routePaint = 0
     link(true)
   }, true)
   let pending = false
@@ -47,6 +81,8 @@
     if (opening && changes.some(c => c.type === "childList" || c.type === "characterData" ||
         c.attributeName === "src" || c.attributeName === "srcset")) {
       opening = false
+      const click = activated
+      requestAnimationFrame(() => { if (activated===click) routePaint=Date.now() })
       link(false)
     }
     if (nativeTiming && document.documentElement)

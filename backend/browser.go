@@ -61,6 +61,7 @@ type browser struct {
 	scale                           float64
 	siteScale                       bool
 	native                          *integration
+	measureSince                    int64
 	version, buildID, star, lastURL string
 	known                           map[string]bool
 	target                          *contextTarget

@@ -17,8 +17,7 @@ Item {
         else if (name==="events") open("events")
     }
     function toggleDisplay(name) {
-        const on = (name==="showLoad" || name==="showRender") ? shell.options[name]!==false : !!shell.options[name]
-        load("setDisplay",on?"off":"on",0,{name:name})
+        load("setDisplay",shell.options[name]?"off":"on",0,{name:name})
     }
     property var identity:({})
     property string originMode:""

@@ -32,8 +32,9 @@ Rectangle {
         ["Save as PDF","print",panes.folderLabel,"folders"]
     ]
     readonly property var diagnostics: shell.options.developer ? [
-        ["Page load time","history","Time until the browser finishes loading","showLoad"],
-        ["Render time","full","Time from navigation to display submission","showRender"],
+        ["Page load time","history","First request to last page data","showLoad"],
+        ["Render time","full","First paint to final frame submission","showRender"],
+        ["Total time","history","First request to final frame submission","showTotal"],
         ["Page timings","statusBar","Last 40 regular loads on this device","timings"],
         ["Session log","book","Browser events since launch","events"]
     ] : []
@@ -66,7 +67,7 @@ Rectangle {
         if(action==="customize")panes.customize("settings")
         else if(action==="bar")panes.load("setBar",shell.options.bar?"off":"on")
         else if(action==="statusBar")panes.toggleDisplay(action)
-        else if(action==="showLoad"||action==="showRender")select("developer")
+        else if(["showLoad","showRender","showTotal"].includes(action))select("developer")
         else if(action==="timings"||action==="events")panes.openLog(action)
         else if(action==="folders")panes.load("folders")
         else if(action==="cookies"||action==="clear"){panes.section="privacy";panes.clearParent="settings";panes.open(action)}
@@ -187,7 +188,7 @@ Rectangle {
             Label {
                 visible:!prefs.query && prefs.section==="appearance"
                 width:prefs.inner;wrapMode:Text.Wrap;topPadding:14*prefs.u;font.pixelSize:15*prefs.u
-                text:"The status bar shows page activity and timings at the bottom. It hides in Full Screen."
+                text:"The status bar shows page activity at the bottom. It hides in Full Screen."
             }
             Label {
                 visible:!prefs.query && prefs.section==="general"
@@ -214,15 +215,16 @@ Rectangle {
                 Option {
                     required property var modelData
                     readonly property string op:modelData[3]
-                    readonly property bool toggle:op==="showLoad"||op==="showRender"
+                    readonly property bool toggle:op.startsWith("show")
+                    height:62*prefs.u
                     label:modelData[0];symbol:modelData[1];caption:modelData[2]
-                    value:toggle?(prefs.shell.options[op]!==false?"On":"Off"):"›"
+                    value:toggle?(prefs.shell.options[op]?"On":"Off"):"›"
                     onClicked:if(toggle)prefs.panes.toggleDisplay(op);else prefs.invoke(op)
                 }
             }
             Label {
                 width:prefs.inner;wrapMode:Text.Wrap;topPadding:10*prefs.u;font.pixelSize:14*prefs.u
-                text:"Timers control display only. Logs omit addresses and private tabs. Turning off developer mode clears both logs."
+                text:"Timers appear only in the status bar. Logs omit addresses and private tabs. Turning off developer mode clears both logs."
             }
         }
         Column {

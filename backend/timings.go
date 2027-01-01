@@ -12,23 +12,28 @@ import (
 // Chrome and Qt use the same device clock. Absolute times and sequence IDs
 // travel only with the live frame. Never put them in the on-disk log.
 type pageTiming struct {
-	Serial  int   `json:"serial"`
-	Started int64 `json:"started"`
-	Loaded  int64 `json:"loaded"`
-	Capture int64 `json:"capture"`
-	Route   bool  `json:"route"`
+	Serial       int   `json:"serial"`
+	Started      int64 `json:"started"`
+	Loaded       int64 `json:"loaded"`
+	Drawn        int64 `json:"drawn,omitempty"`
+	Since        int64 `json:"since,omitempty"`
+	Capture      int64 `json:"capture"`
+	Route        bool  `json:"route"`
+	LoadFallback bool  `json:"loadFallback,omitempty"`
 }
 
 // Keep a small comparison history only when the owner enables Developer
 // Options. A record contains no page, user, profile or tab identifiers.
 type timingRecord struct {
-	Version   string `json:"version"`
-	Load      int64  `json:"load"`
-	Render    int64  `json:"render"`
-	Capture   int64  `json:"capture"`
-	Full      bool   `json:"full"`
-	Route     bool   `json:"route"`
-	ReadyOnly bool   `json:"readyOnly"`
+	Version      string `json:"version"`
+	Load         int64  `json:"load"`
+	Render       *int64 `json:"render"`
+	Total        int64  `json:"total"`
+	Capture      int64  `json:"capture"`
+	LoadFallback bool   `json:"loadFallback,omitempty"`
+	Full         bool   `json:"full"`
+	Route        bool   `json:"route"`
+	ReadyOnly    bool   `json:"readyOnly"`
 }
 
 const maxTimings = 40
@@ -47,6 +52,13 @@ func (l *timingLog) read() []timingRecord {
 	if err != nil || len(data) > 16384 || json.Unmarshal(data, &rows) != nil || len(rows) > maxTimings {
 		return nil
 	}
+	// The preview called the end-to-end measurement Render. Those records
+	// have neither a first paint timestamp nor resource response timings.
+	for i, row := range rows {
+		if row.Total == 0 && row.Render != nil && *row.Render > 0 {
+			rows[i].Total, rows[i].Render, rows[i].LoadFallback = *row.Render, nil, true
+		}
+	}
 	return rows
 }
 
@@ -63,7 +75,7 @@ func (l *timingLog) observe(u update) {
 	if u.Status == "page" {
 		if u.Private || u.Loading || u.Timing == nil || u.Timing.Serial <= l.last {
 			l.frame = nil
-		} else if u.Frame != "" || l.frame == nil || l.frame.Serial != u.Timing.Serial || l.frame.Loaded != u.Timing.Loaded {
+		} else if u.Frame != "" || l.frame == nil || l.frame.Serial != u.Timing.Serial || l.frame.Loaded != u.Timing.Loaded || l.frame.Drawn != u.Timing.Drawn {
 			l.frame = u.Timing
 		}
 	}
@@ -78,13 +90,18 @@ func (l *timingLog) record(cmd command) error {
 	}
 	load := t.Loaded - t.Started
 	total := int64(cmd.Delta)
-	if load < 0 || total < load || total > 3600000 || t.Capture < 0 {
+	// A nonvisual dependency can finish after the last visible change.
+	if load < 0 || load > 3600000 || total < 0 || total > 3600000 || t.Capture < 0 {
 		return nil
 	}
 	l.last = t.Serial
 	l.frame = nil
-	r := timingRecord{Version: appVersion, Load: load, Render: total, Capture: t.Capture,
-		Route: t.Route, Full: cmd.Full, ReadyOnly: cmd.Value == "ready"}
+	r := timingRecord{Version: appVersion, Load: load, Total: total, Capture: t.Capture,
+		Route: t.Route, Full: cmd.Full, ReadyOnly: cmd.Value == "ready", LoadFallback: t.LoadFallback}
+	if t.Drawn > 0 && t.Drawn <= t.Started+total {
+		elapsed := t.Started + total - t.Drawn
+		r.Render = &elapsed
+	}
 	rows := append([]timingRecord{r}, l.read()...)
 	data, err := json.Marshal(rows[:min(len(rows), maxTimings)])
 	if err != nil {

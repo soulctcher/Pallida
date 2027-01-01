@@ -13,6 +13,7 @@ Rectangle {
     property int lastSerial: 0
     property var pending: null
     property var candidate: null
+    property bool waitingForImage: false
     property bool full:false
     property bool armed: false
     property double decoded: 0
@@ -22,69 +23,89 @@ Rectangle {
         if (!enabledLog || shell.privateMode) return
         events = [{ms:Math.max(0,Date.now()-opened),label:label}].concat(events.slice(0,59))
     }
-    onEnabledLogChanged: if (!enabledLog) events = []
+    onEnabledLogChanged: if (!enabledLog) {
+        events=[]
+        reset()
+    }
     function reset() {
         fallback.stop()
         quiet.stop()
         limit.stop()
         armed=false
+        waitingForImage=false
         pending=null
         candidate=null
         result=null
     }
     function page(r) {
-        if (r.private || r.loading || !r.address || shell.awaitingNavigation) {
+        const t=r.timing
+        if (!enabledLog) {
+            if (t) lastSerial=Math.max(lastSerial,t.serial)
+            return
+        }
+        if (r.private || !r.address || shell.awaitingNavigation) {
             reset()
             return
         }
-        const t=r.timing
-        if (!t || t.serial<=lastSerial || t.loaded<t.started || t.started<=0) return
-        if (pending && t.serial===pending.serial) {
-            // An unchanged capture is not another paint.
-            if (!r.image && t.loaded===pending.loaded) return
-            fallback.stop()
-            quiet.stop()
-            armed=false
-        } else {
-            reset()
+        // A later network response may make no visible change. Retain the
+        // actual presentation from the loading phase in that case.
+        if (r.loading) {
+            if (pending || result) reset()
+            if (r.image) watchImage()
+            return
+        }
+        if (!t) { reset(); return }
+        if (t.serial<=lastSerial || t.loaded<t.started || t.started<=0) return
+        if (!pending || pending.serial!==t.serial) {
+            if (pending || result) reset()
             limit.start()
             full=shell.reading
         }
         pending=t
-        // Local JPEGs normally decode synchronously. Also cover asynchronous
-        // loaders and unchanged frames for which no new file was sent.
+        if (r.image) watchImage()
+        else if (candidate && !quiet.running && !fallback.running && !waitingForImage)
+            quiet.start()
+    }
+    function watchImage() {
+        fallback.stop()
+        quiet.stop()
+        armed=false
+        waitingForImage=true
         if (pageImage.status===Image.Ready) imageReady()
         else if (pageImage.status===Image.Error) reset()
     }
     function imageReady() {
-        if (!pending || fallback.running) return
+        if (!waitingForImage) return
+        waitingForImage=false
         decoded=Date.now()
         fallback.restart()
     }
     function presented(now, readyOnly) {
-        const t=pending
-        if (!t) return
         fallback.stop()
         armed=false
-        if (shell.privateMode || shell.loading || now<t.loaded || now-t.started>3600000) {
+        if (!enabledLog || shell.privateMode) {
             reset()
             return
         }
-        candidate={load:t.loaded-t.started,render:now-t.started,readyOnly:readyOnly}
+        candidate={at:now,readyOnly:readyOnly}
         // Existing browser paint events catch delayed fonts and images. Use
         // the last changed frame, never add the quiet interval to its time.
-        quiet.restart()
+        if (pending) quiet.restart()
     }
     function finish() {
-        if (!candidate || !pending) return
-        const sample=candidate, serial=pending.serial
+        if (!candidate || !pending || waitingForImage || fallback.running) return
+        const t=pending, end=candidate.at, serial=t.serial
+        if (end<t.started || end-t.started>3600000) { reset(); return }
+        const sample={load:t.loaded-t.started,loadFallback:!!t.loadFallback,
+                      render:t.drawn>0 && t.drawn<=end ? end-t.drawn : null,
+                      total:end-t.started,readyOnly:candidate.readyOnly}
         const kind=pending.route?"In-page navigation":"Page loaded"
         reset()
         lastSerial=serial
         result=sample
         if (enabledLog) {
-            note(kind+"  ·  "+duration(result.render)+(result.readyOnly?" (image ready)":""))
-            shell.request({op:"recordTiming",serial:serial,delta:result.render,
+            note(kind+"  ·  Total "+duration(result.total)+(result.readyOnly?" (image ready)":""))
+            shell.request({op:"recordTiming",serial:serial,delta:result.total,
                            value:result.readyOnly?"ready":"presented",full:full})
         }
     }
@@ -94,6 +115,7 @@ Rectangle {
         onTriggered:{
             if (fallback.running) bar.presented(bar.decoded,true)
             bar.finish()
+            if (bar.pending) bar.reset()
         }
     }
     Connections {
@@ -119,6 +141,7 @@ Rectangle {
         onTriggered:bar.presented(bar.decoded,true)
     }
     function duration(ms) {
+        if (ms===null || ms===undefined) return "—"
         return ms<1000 ? ms+" ms" : (ms/1000).toFixed(2)+" s"
     }
     objectName:"statusBar"
@@ -147,18 +170,23 @@ Rectangle {
         height:parent.height
         anchors.right:parent.right
         anchors.rightMargin:14*bar.u
-        spacing:24*bar.u
-        visible:!bar.shell.privateMode && !bar.shell.pageBusy
+        spacing:18*bar.u
+        visible:bar.enabledLog && !bar.shell.privateMode && !bar.shell.pageBusy
         Value {
             objectName:"loadTimer"
-            visible:bar.shell.options.showLoad!==false
-            text:"Load  "+(bar.result?bar.duration(bar.result.load):
-                           bar.pending?bar.duration(bar.pending.loaded-bar.pending.started):"—")
+            visible:!!bar.shell.options.showLoad
+            text:"Load  "+((bar.result||bar.pending)?.loadFallback?"~":"")+
+                 (bar.pending?bar.duration(bar.pending.loaded-bar.pending.started):bar.duration(bar.result?.load))
         }
         Value {
             objectName:"renderTimer"
-            visible:bar.shell.options.showRender!==false
-            text:(bar.result?.readyOnly?"Ready  ":"Render  ")+(bar.result?bar.duration(bar.result.render):"—")
+            visible:!!bar.shell.options.showRender
+            text:"Render  "+bar.duration(bar.result?.render)+(bar.result?.readyOnly && bar.result.render!==null?"*":"")
+        }
+        Value {
+            objectName:"totalTimer"
+            visible:!!bar.shell.options.showTotal
+            text:"Total  "+bar.duration(bar.result?.total)+(bar.result?.readyOnly?"*":"")
         }
     }
 }

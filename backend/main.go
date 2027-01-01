@@ -47,19 +47,21 @@ type fields struct {
 	Secret    string `json:"secret,omitempty"`
 }
 type command struct {
-	Serial int     `json:"serial,omitempty"`
-	Full   bool    `json:"full,omitempty"`
-	Fields *fields `json:"fields,omitempty"`
-	Op     string  `json:"op"`
-	Value  string  `json:"value,omitempty"`
-	W      int     `json:"w,omitempty"`
-	H      int     `json:"h,omitempty"`
-	Scale  float64 `json:"scale,omitempty"`
-	X      float64 `json:"x,omitempty"`
-	Y      float64 `json:"y,omitempty"`
-	Delta  int     `json:"delta,omitempty"`
+	Developer bool    `json:"developer,omitempty"`
+	Serial    int     `json:"serial,omitempty"`
+	Full      bool    `json:"full,omitempty"`
+	Fields    *fields `json:"fields,omitempty"`
+	Op        string  `json:"op"`
+	Value     string  `json:"value,omitempty"`
+	W         int     `json:"w,omitempty"`
+	H         int     `json:"h,omitempty"`
+	Scale     float64 `json:"scale,omitempty"`
+	X         float64 `json:"x,omitempty"`
+	Y         float64 `json:"y,omitempty"`
+	Delta     int     `json:"delta,omitempty"`
 }
 type update struct {
+	captureMS int64
 	Timing    *pageTiming       `json:"timing,omitempty"`
 	Timings   []timingRecord    `json:"timings,omitempty"`
 	Revision  int               `json:"revision,omitempty"`
@@ -314,6 +316,8 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					continue
 				}
 				started = true
+				control.Developer = options.Developer
+				packet, _ = json.Marshal(control)
 				// Start the browser before resolving a custom folder. A large
 				// document library should not delay browser initialization.
 				if _, err := in.Write(append(packet, '\n')); err != nil {
@@ -405,6 +409,12 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				}
 				msg := next.save(disk, control)
 				if msg.Error == "" {
+					if next.Developer != options.Developer {
+						mode, _ := json.Marshal(command{Op: "timingMode", Developer: next.Developer})
+						if _, err := in.Write(append(mode, '\n')); err != nil {
+							return err
+						}
+					}
 					options = next
 				}
 				if err := sendPacket(c, msg); err != nil {

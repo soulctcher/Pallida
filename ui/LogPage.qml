@@ -49,13 +49,17 @@ Rectangle {
         Label {
             width:parent.width;wrapMode:Text.Wrap;color:"#484842"
             text:view.timing?
-                "Load and Render measure time from navigation in ms. Render ends at the last frame before a short pause. Capture measures the JPEG step. Ink refresh is excluded.":
+                "Times in ms. Load ends with the last page data. Render runs from first paint to the last frame sent to the display. Total starts at the first request. Capture is the JPEG step. Ink refresh is excluded.":
                 "Time since Pallida opened. Only the last 60 events are kept, until you quit. Private pages and addresses are excluded."
         }
         Label {
-            visible:view.timing && view.rows.some(r=>r.readyOnly)
+            visible:view.timing && !!text
             width:parent.width;wrapMode:Text.Wrap
-            text:"* Image ready. No frame submission signal was available."
+            text:view.timing?[
+                view.rows.some(r=>r.readyOnly)?"* Image ready only.":"",
+                view.rows.some(r=>r.loadFallback)?"~ Browser load signal.":"",
+                view.rows.some(r=>r.render==null)?"— First paint unavailable.":""
+            ].filter(Boolean).join("  "):""
         }
         Label {
             visible:!!text;width:parent.width;wrapMode:Text.Wrap
@@ -71,8 +75,10 @@ Rectangle {
             property var row:null
             readonly property var cells: view.timing ?
                 (row ? [row.version,row.route?"In-page":"Page",row.full?"Full":"Normal",
-                       row.load,row.capture,row.render+(row.readyOnly?"*":"")] :
-                       ["Version","Type","View","Load","Capture","Render"]) :
+                       (row.loadFallback?"~":"")+row.load,
+                       row.render==null?"—":row.render+(row.readyOnly?"*":""),
+                       row.total+(row.readyOnly?"*":""),row.capture] :
+                       ["Version","Type","View","Load","Render","Total","Capture"]) :
                 (row ? [(row.ms/1000).toFixed(2)+" s",row.label] : ["Elapsed","Event"])
             width:table.width;height:48*view.u;color:row?"transparent":"#e8e8e3"
             Row {
@@ -84,8 +90,8 @@ Rectangle {
                         required property int index
                         text:String(modelData)
                         height:line.height
-                        width:view.timing?line.width/6:index===0?line.width*.24:line.width*.76
-                        leftPadding:8*view.u;rightPadding:8*view.u
+                        width:view.timing?line.width/line.cells.length:index===0?line.width*.24:line.width*.76
+                        leftPadding:6*view.u;rightPadding:6*view.u
                         horizontalAlignment:view.timing && index>=3 ? Text.AlignRight : Text.AlignLeft
                         font.weight:line.row?Font.Normal:Font.DemiBold
                     }

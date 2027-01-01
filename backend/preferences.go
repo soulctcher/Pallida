@@ -26,6 +26,7 @@ type preferences struct {
 	Developer        bool   `json:"developer"`
 	ShowLoad         bool   `json:"showLoad"`
 	ShowRender       bool   `json:"showRender"`
+	ShowTotal        bool   `json:"showTotal"`
 	Folder           string `json:"folder"`
 	FolderName       string `json:"folderName,omitempty"`
 }
@@ -94,9 +95,15 @@ func validLayout(layout string) bool {
 }
 func loadPreferences(dir, home string) preferences {
 	// Older interface files have no address bar preferences.
-	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true, ShowLoad: true, ShowRender: true}
+	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "interface.json")); err == nil {
 		json.Unmarshal(data, &pref)
+		// The two-timer preview saved enabled defaults even without a choice.
+		// Require explicit opt-in to the new definitions on those installs.
+		var saved struct{ ShowTotal *bool }
+		if !pref.Developer || json.Unmarshal(data, &saved) != nil || saved.ShowTotal == nil {
+			pref.ShowLoad, pref.ShowRender, pref.ShowTotal = false, false, false
+		}
 	}
 	if !validLayout(pref.Layout) {
 		pref.Layout = defaultLayout
@@ -151,12 +158,14 @@ func (p *preferences) save(dir string, cmd command) update {
 			case cmd.Fields.Name == "developer":
 				next.Developer = on
 				if !on {
-					next.ShowLoad, next.ShowRender = true, true
+					next.ShowLoad, next.ShowRender, next.ShowTotal = false, false, false
 				}
 			case next.Developer && cmd.Fields.Name == "showLoad":
 				next.ShowLoad = on
 			case next.Developer && cmd.Fields.Name == "showRender":
 				next.ShowRender = on
+			case next.Developer && cmd.Fields.Name == "showTotal":
+				next.ShowTotal = on
 			default:
 				return update{Error: "Unknown display setting."}
 			}

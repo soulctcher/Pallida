@@ -45,6 +45,9 @@ func (b *browser) capture() (update, error) {
 	if err := b.describeTabs(tabs, &msg); err != nil {
 		return msg, err
 	}
+	if b.measureSince == 0 || msg.Timing != nil && msg.Timing.Started < b.measureSince {
+		msg.Timing = nil
+	}
 	var url string
 	for _, t := range tabs {
 		if t.Context == b.tab {
@@ -61,10 +64,17 @@ func (b *browser) capture() (update, error) {
 		}
 	}
 	msg.Star = b.star
-	// Only booleans cross the bridge. Keep the scaling override on the
-	// current reader element, independent of the account's reading profile.
+	// Use the existing isolated viewport query for timing. Adding another
+	// browser round trip for every frame would distort the measurement.
+	var reply struct{ Result struct{ Value string } }
 	var flags struct {
-		Result struct{ Value []struct{ Value bool } }
+		Editing, Reader bool
+		Drawn, Received int64
+	}
+	times := ""
+	if t := msg.Timing; t != nil && time.Now().UnixMilli()-t.Loaded <= 6000 {
+		times = "try { times = globalThis.pallidaTimings?.(" + strconv.FormatInt(t.Started, 10) +
+			"," + strconv.FormatInt(t.Loaded, 10) + "," + strconv.FormatInt(t.Since, 10) + ") } catch {}"
 	}
 	expr := `(() => {
       let e = document.activeElement
@@ -74,14 +84,16 @@ func (b *browser) capture() (update, error) {
       const area = document.querySelector("app-manga-reader .reading-area")
       const reader = !!area?.querySelector("app-single-renderer .image-container > img#image-1")
       if (reader) area.toggleAttribute("data-pallida-site-scale", ` + strconv.FormatBool(b.siteScale) + `)
-      return [editing, reader]
+      let times
+      ` + times + `
+      return JSON.stringify({editing, reader, ...times})
     })()`
-	err = b.call("script.evaluate", object{"expression": expr, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &flags)
+	err = b.call("script.evaluate", object{"expression": expr, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply)
 	if err != nil {
 		return msg, err
 	}
-	if values := flags.Result.Value; len(values) == 2 {
-		msg.Editing, msg.Reader = values[0].Value, values[1].Value
+	if json.Unmarshal([]byte(reply.Result.Value), &flags) == nil {
+		msg.Editing, msg.Reader = flags.Editing, flags.Reader
 	}
 	var shot struct{ Data string }
 	before := time.Now()
@@ -89,7 +101,7 @@ func (b *browser) capture() (update, error) {
 	if err != nil {
 		return msg, err
 	}
-	captureMS := time.Since(before).Milliseconds()
+	msg.captureMS = time.Since(before).Milliseconds()
 	// A redirect can finish while Gecko paints. Never attach a verified
 	// indicator from the old document to a frame from another document.
 	if msg.Security == "secure" {
@@ -105,8 +117,24 @@ func (b *browser) capture() (update, error) {
 			msg.Timing = nil
 		}
 	}
-	if msg.Timing != nil {
-		msg.Timing.Capture = captureMS
+	if t := msg.Timing; t != nil {
+		t.Capture = msg.captureMS
+		now := time.Now().UnixMilli()
+		if flags.Received >= t.Started && flags.Received <= now {
+			t.Loaded = flags.Received
+		} else {
+			t.LoadFallback = true
+		}
+		// A route may display a placeholder just before issuing the first
+		// request. Its paint still belongs to this activation.
+		earliest := t.Started
+		if t.Route && t.Since > 0 {
+			earliest = t.Since
+		}
+		if flags.Drawn >= earliest && flags.Drawn <= now {
+			t.Drawn = flags.Drawn
+		}
+		t.Since = 0
 	}
 	msg.Frame = shot.Data
 	msg.Status = "page"
@@ -240,6 +268,9 @@ func runEngine(parent context.Context, home string) {
 		return
 	}
 	b.interrupt = interrupt
+	if first.Developer {
+		b.measureSince = time.Now().UnixMilli()
+	}
 	b.onLink = func(opening bool) {
 		if opening {
 			send(update{Status: "opening"})
@@ -275,6 +306,7 @@ func runEngine(parent context.Context, home string) {
 	var latePaint, loadCheck <-chan time.Time
 	defer settle.Stop()
 	var previous string
+	var lastCapture int64
 	failures := 0
 	handle := func(err error, navigation bool) bool {
 		var problem browserError
@@ -328,6 +360,12 @@ func runEngine(parent context.Context, home string) {
 				previous = ""
 			}
 			switch cmd.Op {
+			case "timingMode":
+				b.measureSince = 0
+				if cmd.Developer {
+					b.measureSince = time.Now().UnixMilli()
+				}
+				continue
 			case "suggest":
 				// A failed lookup must never interrupt typing or navigation.
 				r, _ := b.native.call(ctx, cmd)
@@ -439,8 +477,12 @@ func runEngine(parent context.Context, home string) {
 			}
 			if u.Frame == previous {
 				u.Frame = ""
+				if u.Timing != nil {
+					u.Timing.Capture = lastCapture
+				}
 			} else {
 				previous = u.Frame
+				lastCapture = u.captureMS
 			}
 			send(u)
 			// Cover missed completion notifications during browser-window changes.

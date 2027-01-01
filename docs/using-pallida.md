@@ -65,17 +65,22 @@ Turn on **Settings → Appearance → Bookmarks Toolbar** or press **Ctrl+Shift+
 
 ## Status bar and developer options
 
-Turn on **Settings → Appearance → Status Bar** to display activity and page timings below the page. The bar starts off and hides while typing or using Full Screen. Both timers start when the browser begins a navigation. For links that load a new view within a page, timing starts with the tap that triggered the requests.
+Turn on **Settings → Appearance → Status Bar** to see page activity at the bottom of the screen. The bar starts off and hides while typing or using Full Screen. By default it shows no times.
 
-- **Load** ends when the browser reports that the page or the view's associated requests have finished.
-- **Render** includes loading. It ends when Qt submits the last changed frame before 900 ms without a new frame. Pallida stops observing after three seconds of updates or when you interact with the page. The waiting interval is excluded. The tablet does not report when the ink finishes refreshing. **Ready** means only image decoding could be timed.
+Tap the fox ten times in **About Pallida** to enable developer mode. Open **Settings → Developer Options** at the bottom of the sidebar and turn on the timers you want to see. All three start off. The switches affect the status bar only. Developer mode records measurements even with the bar hidden.
 
-Tap the fox ten times in **About Pallida** to enable developer mode. Open **Settings → Developer Options** at the bottom of the sidebar to show or hide each timer and review two local pages. The timer switches affect the status bar only.
+- **Load** runs from the first request to the last observed response for the page or new view. A tilde (~) means the browser's load signal supplied the end time. Background traffic, streaming data and content loaded later may fall outside this measurement.
+- **Render** runs from the first paint the browser reports to the last changed frame Pallida submits for display. It includes text, layout, images and the frontend. For a new view within a page, Pallida estimates the start from the first animation frame after the link changes the content. A dash means the start was unavailable.
+- **Total** runs from the first request to that same final frame. Load and Render can overlap. For example, if the first paint comes at 300 ms, the last data at 1,000 ms and the final frame at 1,200 ms, Load is 1,000 ms, Render is 900 ms and Total is 1,200 ms.
+
+Pallida usually spaces captures at least 350 ms apart, measured from the end of one capture to the start of the next. The browser continues working during that gap. A capture with no visual change does not move the end time. After loading, Pallida waits for 900 ms without a changed frame, up to three seconds or until you interact. This waiting time is excluded. Qt reports when it queues the frame for display. The tablet does not report when the ink finishes refreshing. An asterisk (*) means only the time until the image was ready was available.
+
+Open either log from **Developer Options**.
 
 - **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **Capture** is the time spent obtaining the JPEG from the browser. Compare repeated visits to the same page in the same view, with similar network and cache conditions.
 - **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
 
-Recording starts when you enable developer mode. The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode and clear both logs.
+The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs and turn all three timers off.
 
 ## Tabs, private browsing and history
 

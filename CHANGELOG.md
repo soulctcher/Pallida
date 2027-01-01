@@ -2,8 +2,8 @@
 
 ## 0.7.2
 
-- Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page load and render times. Full Screen keeps the entire display for the page.
-- Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Choose which timers to show and review local page timings and session events.
+- Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page activity. Full Screen keeps the entire display for the page.
+- Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Enable Load, Render and Total individually or review local page timings and session events. All three timers start off.
 
 ## 0.7.1
 

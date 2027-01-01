@@ -16,10 +16,19 @@
       if (b.browsingContext.currentWindowGlobal?.innerWindowId !== doc ||
           b.webProgress?.isLoadingDocument || !navigation) return
       if (busy) {
-        if (measure?.browser !== b || !measure.route || measure.started !== navigation.since)
-          beginLoad(b,navigation.since,true)
-        else measure.loaded = 0
-      } else if (measure?.browser === b && measure.route && measure.started === navigation.since) {
+        // A click can precede the first request by a significant interval.
+        // Use the click only for correlation, not as the request's timestamp.
+        if (measure?.browser !== b || !measure.route || measure.since !== navigation.since) {
+          let first = Infinity
+          for (const read of reads.values()) {
+            if (read.doc === doc && read.start >= navigation.since && read.start <= navigation.until)
+              first = Math.min(first,read.start)
+          }
+          if (!Number.isFinite(first)) return
+          beginLoad(b,first,true)
+          if (measure) measure.since = navigation.since
+        } else measure.loaded = 0
+      } else if (measure?.browser === b && measure.route && measure.since === navigation.since) {
         measure.loaded = Date.now()
       }
     }
@@ -115,7 +124,8 @@
       const loading = !!browser.webProgress?.isLoadingDocument || pendingView(browser.browsingContext.currentWindowGlobal?.innerWindowId)
       if (measure && browser !== measure.browser) measure = null
       const timing = !loading && measure?.loaded && (uri?.schemeIs("https") || uri?.schemeIs("http")) ?
-        {serial:measure.serial, started:measure.started, loaded:measure.loaded, route:measure.route} : undefined
+        {serial:measure.serial, started:measure.started, loaded:measure.loaded, route:measure.route,
+         since:measure.since} : undefined
       return {id, document, url:uri?.spec.slice(0,8192), security, zoom, loading, timing}
     }
 
