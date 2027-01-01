@@ -55,10 +55,6 @@ func (b *browser) capture() (update, error) {
 	if err := b.describeTabs(tabs, &msg); err != nil {
 		return msg, err
 	}
-	// The browser can also restore a site's saved zoom during navigation.
-	if err := b.syncRasterZoom(); err != nil {
-		return msg, err
-	}
 	if b.measureSince == 0 || msg.Timing != nil && msg.Timing.Started < b.measureSince {
 		msg.Timing = nil
 	}
@@ -84,6 +80,7 @@ func (b *browser) capture() (update, error) {
 	var flags struct {
 		Editing, Reader bool
 		Drawn, Received int64
+		Width, Height   int
 	}
 	times := ""
 	if t := msg.Timing; t != nil && time.Now().UnixMilli()-t.Loaded <= 6000 {
@@ -100,7 +97,7 @@ func (b *browser) capture() (update, error) {
       if (reader) area.toggleAttribute("data-pallida-site-scale", ` + strconv.FormatBool(b.siteScale) + `)
       let times
       ` + times + `
-      return JSON.stringify({editing, reader, ...times})
+      return JSON.stringify({editing, reader, width:innerWidth, height:innerHeight, ...times})
     })()`
 	err = b.call("script.evaluate", object{"expression": expr, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply)
 	if err != nil {
@@ -108,6 +105,10 @@ func (b *browser) capture() (update, error) {
 	}
 	if json.Unmarshal([]byte(reply.Result.Value), &flags) == nil {
 		msg.Editing, msg.Reader = flags.Editing, flags.Reader
+	}
+	// The browser can also restore a site's saved zoom during navigation.
+	if err := b.syncRasterZoom(flags.Width, flags.Height); err != nil {
+		return msg, err
 	}
 	var shot struct{ Data string }
 	quality := b.frameQuality()

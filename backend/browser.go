@@ -53,7 +53,8 @@ type browser struct {
 	onLink                          func(bool)
 	interrupt                       <-chan struct{}
 	zoom                            int
-	rasterZoom                      int
+	cssWidth, cssHeight             int
+	rasterScale                     float64
 	jpegQuality                     int
 	firstDocument                   chan struct{}
 	responses                       chan response
@@ -394,13 +395,15 @@ func (b *browser) viewport(w, h int, dpr float64) error {
 	} else {
 		params["viewport"] = object{"width": w, "height": h}
 	}
-	params["devicePixelRatio"] = zoomRatio(dpr, b.zoom)
+	scale := zoomRatio(dpr, b.zoom)
+	params["devicePixelRatio"] = scale
 	err := b.call("browsingContext.setViewport", params, nil)
 	if err == nil {
 		b.width = w
 		b.height = h
 		b.scale = dpr
-		b.rasterZoom = b.zoom
+		b.rasterScale = scale
+		b.cssWidth, b.cssHeight = 0, 0
 	}
 	return err
 }
@@ -414,13 +417,31 @@ func zoomRatio(scale float64, zoom int) float64 {
 	return scale * float64(zoom) / 100
 }
 
-func (b *browser) syncRasterZoom() error {
-	if b.width == 0 || b.zoom <= 0 || b.zoom == b.rasterZoom {
+// Gecko rounds the effective zoom to its layout units. At 170%, for
+// example, a 720px viewport is 420 CSS pixels wide, not 424. Use the
+// actual dimensions for input and to keep the same output resolution.
+func (b *browser) syncRasterZoom(w, h int) error {
+	if b.width == 0 || b.zoom <= 0 {
 		return nil
 	}
-	err := b.call("browsingContext.setViewport", object{"context": b.tab, "devicePixelRatio": zoomRatio(b.scale, b.zoom)}, nil)
+	scale := zoomRatio(b.scale, b.zoom)
+	b.cssWidth, b.cssHeight = 0, 0
+	// A resize or navigation may briefly report the old viewport.
+	// Avoid adjusting density from an unrelated size.
+	if w > 0 && h > 0 {
+		x := b.scale * float64(b.width) / float64(w)
+		y := b.scale * float64(b.height) / float64(h)
+		if min(x, y) >= scale*0.97 && max(x, y) <= scale*1.03 {
+			b.cssWidth, b.cssHeight = w, h
+			scale = x
+		}
+	}
+	if b.rasterScale == scale {
+		return nil
+	}
+	err := b.call("browsingContext.setViewport", object{"context": b.tab, "devicePixelRatio": scale}, nil)
 	if err == nil {
-		b.rasterZoom = b.zoom
+		b.rasterScale = scale
 	}
 	return err
 }
@@ -476,8 +497,10 @@ func (b *browser) key(value string) error {
 func (b *browser) apply(cmd command, home string) error {
 	// The frame fills the display, while WebDriver accepts CSS pixels in
 	// the zoomed viewport. Device-pixel ratio does not enter this mapping.
-	pos := func(v float64, n int) int {
-		if b.zoom > 0 {
+	pos := func(v float64, n, measured int) int {
+		if measured > 0 {
+			n = measured
+		} else if b.zoom > 0 {
 			n = (n*100 + b.zoom/2) / b.zoom
 		}
 		return min(n-1, max(0, int(v*float64(n))))
@@ -524,11 +547,11 @@ func (b *browser) apply(cmd command, home string) error {
 		return b.key(cmd.Value)
 	case "tap":
 		return b.actions(object{"type": "pointer", "id": "pen", "parameters": object{"pointerType": "mouse"}, "actions": []object{
-			{"type": "pointerMove", "x": pos(cmd.X, b.width), "y": pos(cmd.Y, b.height), "duration": 0},
+			{"type": "pointerMove", "x": pos(cmd.X, b.width, b.cssWidth), "y": pos(cmd.Y, b.height, b.cssHeight), "duration": 0},
 			{"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}}})
 	case "scroll":
 		return b.actions(object{"type": "wheel", "id": "touch", "actions": []object{
-			{"type": "scroll", "x": pos(cmd.X, b.width), "y": pos(cmd.Y, b.height), "deltaX": 0, "deltaY": max(-b.height, min(b.height, cmd.Delta)), "duration": 0}}})
+			{"type": "scroll", "x": pos(cmd.X, b.width, b.cssWidth), "y": pos(cmd.Y, b.height, b.cssHeight), "deltaX": 0, "deltaY": max(-b.height, min(b.height, cmd.Delta)), "duration": 0}}})
 	case "paint":
 		return nil
 	}
