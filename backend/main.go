@@ -47,6 +47,8 @@ type fields struct {
 	Secret    string `json:"secret,omitempty"`
 }
 type command struct {
+	Serial int     `json:"serial,omitempty"`
+	Full   bool    `json:"full,omitempty"`
 	Fields *fields `json:"fields,omitempty"`
 	Op     string  `json:"op"`
 	Value  string  `json:"value,omitempty"`
@@ -58,6 +60,8 @@ type command struct {
 	Delta  int     `json:"delta,omitempty"`
 }
 type update struct {
+	Timing    *pageTiming       `json:"timing,omitempty"`
+	Timings   []timingRecord    `json:"timings,omitempty"`
 	Revision  int               `json:"revision,omitempty"`
 	Loading   bool              `json:"loading,omitempty"`
 	Security  string            `json:"security,omitempty"`
@@ -285,6 +289,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 		disk, root = dir, dir
 	}
 	options := loadPreferences(disk, home)
+	log := timingLog{dir: disk}
 	var pending *pdfImport
 	var verify <-chan time.Time
 	var printing bool
@@ -355,8 +360,39 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					continue
 				}
 				packet, _ = json.Marshal(command{Op: "go", Value: address})
-			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption":
+			case "recordTiming":
+				if options.Developer && log.record(control) != nil {
+					if err := sendPacket(c, update{Status: "timingError"}); err != nil {
+						return err
+					}
+				}
+				continue
+			case "timingLog", "clearTimings":
+				if !options.Developer {
+					if err := reject("Developer mode is off."); err != nil {
+						return err
+					}
+					continue
+				}
+				if control.Op == "clearTimings" && log.clear() != nil {
+					if err := reject("Could not clear the timing log."); err != nil {
+						return err
+					}
+					continue
+				}
+				if err := sendPacket(c, update{Status: "timingLog", Timings: log.read()}); err != nil {
+					return err
+				}
+				continue
+			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay":
 				next := options
+				if options.Developer && control.Op == "setDisplay" && control.Fields != nil &&
+					control.Fields.Name == "developer" && control.Value == "off" && log.clear() != nil {
+					if err := reject("Could not clear timings. Developer mode is still enabled."); err != nil {
+						return err
+					}
+					continue
+				}
 				if control.Op == "saveFolder" {
 					index, err := scanLibrary(root, time.Time{})
 					if err != nil || index.folder(control.Value) == "" {
@@ -480,6 +516,9 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 			}
 			msg.PDF = ""
 			if msg.Status == "page" {
+				if options.Developer {
+					log.observe(msg)
+				}
 				if privateFrames && !msg.Private {
 					for i := max(1, seq-2); i <= seq; i++ {
 						os.Remove(filepath.Join(dir, fmt.Sprintf("%d.jpg", i)))

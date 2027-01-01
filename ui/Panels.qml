@@ -6,6 +6,20 @@ Item {
     required property var shell
     property string mode: ""
     property string section:"general"
+    property var timingRows:[]
+    property string logParent:""
+    readonly property bool showingLog: mode==="timings" || mode==="events"
+    function openLog(name) {
+        if (!shell.options.developer || busy) return
+        shell.diagnostics.finish()
+        logParent=mode==="settings"?"settings":""
+        if (name==="timings") load("timingLog")
+        else if (name==="events") open("events")
+    }
+    function toggleDisplay(name) {
+        const on = (name==="showLoad" || name==="showRender") ? shell.options[name]!==false : !!shell.options[name]
+        load("setDisplay",on?"off":"on",0,{name:name})
+    }
     property var identity:({})
     property string originMode:""
     property var context:({})
@@ -90,7 +104,7 @@ Item {
             }
             for (const child of item.children) collect(child, row)
         }
-        collect(preferencesLoader.item || customLoader.item || body.item)
+        collect(logLoader.item || preferencesLoader.item || customLoader.item || body.item)
         // Escape also reaches Back. Keep the first action first on entry.
         if (header.length && (!dropdown || includeHeader)) rows.push(header)
         return rows
@@ -128,6 +142,7 @@ Item {
     function navigationKey(event) {
         const mods = event.modifiers & ~Qt.KeypadModifier
         const k = event.key
+        if (!mods && showingLog && (k===Qt.Key_PageUp || k===Qt.Key_PageDown)) return true
         if (mods === Qt.ShiftModifier)
             return [Qt.Key_Backtab, Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(k) ||
                 (mode === "customize" && [Qt.Key_Left, Qt.Key_Right].includes(k))
@@ -150,6 +165,10 @@ Item {
     function navigate(event) {
         if (busy) return
         const k = event.key, shift = !!(event.modifiers & Qt.ShiftModifier)
+        if (showingLog && (k===Qt.Key_PageUp || k===Qt.Key_PageDown)) {
+            logLoader.item.turn(k===Qt.Key_PageUp?-1:1)
+            return
+        }
         const tabbing = k === Qt.Key_Tab || k === Qt.Key_Backtab
         const rows = menuRows(tabbing || menuFocus?.parent?.navigationHeader)
         if (!rows.length) return
@@ -251,6 +270,7 @@ Item {
         switch(mode) {
         case "help":case "more":return "menu"
         case "about":return settingsAbout?"settings":"help"
+        case "timings":case "events":return logParent
         case "certificate":case "permissions":case "tracking":return "identity"
         case "identity":return ""
         case "markMenu":case "tabMenu":return originMode
@@ -308,6 +328,7 @@ Item {
         focusField = null
         alert = ""
         mode = name
+        if (name!=="timings") timingRows=[]
         if (!name) {
             keyboardMode = false
             returnPoints = []
@@ -440,8 +461,18 @@ Item {
             shell.notify("PDF saved in "+folderLabel)
             return true
         }
+        if (r.status==="timingLog") {
+            busy=false
+            if (shell.options.developer) {
+                timingRows=r.timings||[]
+                if (mode!=="timings") open("timings")
+                else if (keyboardMode) firstChoice()
+            }
+            return true
+        }
         if (r.options) {
             busy=false
+            if (!shell.options.developer && section==="developer") section="general"
             if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||r.status==="saveSearch" && mode==="engines") {
                 const destination=goBack()
                 if (destination) open(destination)
@@ -512,13 +543,18 @@ Item {
         sourceComponent:Customize {shell:customLoader.owner.shell;panes:customLoader.owner}
     }
     Loader {
+        id:logLoader;anchors.fill:parent;active:panes.showingLog;enabled:!panes.busy
+        property var owner:panes
+        sourceComponent:LogPage {panes:logLoader.owner;shell:logLoader.owner.shell}
+    }
+    Loader {
         id:preferencesLoader;anchors.fill:parent;active:panes.mode==="settings";enabled:!panes.busy
         property var owner:panes
         sourceComponent:Preferences {panes:preferencesLoader.owner;shell:preferencesLoader.owner.shell}
     }
     Rectangle {
         id: sheet
-        visible:panes.mode!=="customize" && panes.mode!=="settings"
+        visible:panes.mode!=="customize" && panes.mode!=="settings" && !panes.showingLog
         width: Math.min(panes.width - 16*panes.u, (panes.dropdown ? 316 : 554)*panes.u)
         height: stack.height + 24*panes.u
         x: panes.dropdown ? panes.width - width - 10*panes.u : (panes.width-width)/2
@@ -724,7 +760,21 @@ Item {
             Rule {}
             Row {
                 spacing:18*panes.u
-                Image { source:"fox.svg"; sourceSize.width:90*panes.u; sourceSize.height:90*panes.u }
+                Image {
+                    id:aboutFox
+                    objectName:"aboutFox"
+                    source:"fox.svg"; sourceSize.width:90*panes.u; sourceSize.height:90*panes.u
+                    property int taps:0
+                    PenInput {
+                        anchors.fill:parent;guard:panes.shell
+                        onGesture:{
+                            if (++aboutFox.taps===10) {
+                                aboutFox.taps=0
+                                panes.toggleDisplay("developer")
+                            }
+                        }
+                    }
+                }
                 Column {
                     Caption { width:panes.inner-108*panes.u; text:"Pallida " + panes.details.version; font.pixelSize:26*panes.u; font.weight:Font.DemiBold }
                     Caption { width:panes.inner-108*panes.u; text:"reMarkable Paper Pro" }

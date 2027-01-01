@@ -10,6 +10,7 @@ import (
 )
 
 type pageState struct {
+	Timing                      *pageTiming
 	Loading                     bool
 	ID, URL, Security, Document string
 	Zoom                        int

@@ -1,5 +1,10 @@
 # Pallida changes
 
+## 0.7.2
+
+- Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page load and render times. Full Screen keeps the entire display for the page.
+- Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Choose which timers to show and review local page timings and session events.
+
 ## 0.7.1
 
 - Start typing in the address bar to see matching bookmarks and history. The suggested ending is selected so you can keep typing. The keyboard starts in lowercase.

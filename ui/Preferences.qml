@@ -17,7 +17,7 @@ Rectangle {
         ["privacy","Privacy and security","secure"],["passwords","Passwords and autofill","key"],
         ["appearance","Appearance","options"],["downloads","Downloads","downloads"],
         ["about","About Pallida","info"],["guide","Help","book"]
-    ]
+    ].concat(shell.options.developer?[["developer","Developer Options","developer"]]:[])
     readonly property var addressOptions:[
         ["Browsing history","Suggest visits outside private tabs.","suggestHistory","history"],
         ["Bookmarks","Include pages saved in folders.","suggestBookmarks","star"],
@@ -28,8 +28,15 @@ Rectangle {
         ["Home","home",shell.options.home==="about:blank"?"New Tab":shell.options.home||"New Tab","home"],
         ["Customize Toolbar","settings","Choose controls and change their order","customize"],
         ["Bookmarks Toolbar","bookmarks",shell.options.bar?"On":"Off","bar"],
+        ["Status Bar","statusBar",shell.options.statusBar?"On":"Off","statusBar"],
         ["Save as PDF","print",panes.folderLabel,"folders"]
     ]
+    readonly property var diagnostics: shell.options.developer ? [
+        ["Page load time","history","Time until the browser finishes loading","showLoad"],
+        ["Render time","full","Time from navigation to display submission","showRender"],
+        ["Page timings","statusBar","Last 40 regular loads on this device","timings"],
+        ["Session log","book","Browser events since launch","events"]
+    ] : []
     readonly property var actions:general.concat([
         ["Default search engine","find",shell.provider,"engines"],
         ["Cookies and site data","options","Site storage and cookie protection","cookies"],
@@ -39,7 +46,7 @@ Rectangle {
         ["Autofill logins","key","Passwords and autofill","passwords"],
         ["Save files to","folder",panes.settings.download||"Downloads","downloads"],
         ["Always ask where to save files","downloads",panes.settings.askWhere?"On":"Off","downloads"]
-    ]).concat(addressOptions.map(row=>[row[0],row[3],"Address bar · "+row[1],"search"]))
+    ]).concat(diagnostics,addressOptions.map(row=>[row[0],row[3],"Address bar · "+row[1],"search"]))
     readonly property var results:query?actions.filter(row=>row.join(" ").toLowerCase().includes(query)):general
     property int page:0
     color:"#fafaf7"
@@ -58,6 +65,9 @@ Rectangle {
     function invoke(action) {
         if(action==="customize")panes.customize("settings")
         else if(action==="bar")panes.load("setBar",shell.options.bar?"off":"on")
+        else if(action==="statusBar")panes.toggleDisplay(action)
+        else if(action==="showLoad"||action==="showRender")select("developer")
+        else if(action==="timings"||action==="events")panes.openLog(action)
         else if(action==="folders")panes.load("folders")
         else if(action==="cookies"||action==="clear"){panes.section="privacy";panes.clearParent="settings";panes.open(action)}
         else if(action==="engines"){panes.section="search";panes.open("engines")}
@@ -125,7 +135,7 @@ Rectangle {
                 readonly property bool selected:!prefs.query && prefs.section===modelData[0]
                 readonly property bool navCategory:true
                 function activateMenuItem() { prefs.select(modelData[0]) }
-                height:50*prefs.u;width:prefs.rail-20*prefs.u;radius:6*prefs.u
+                height:(prefs.groups.length>8?46:50)*prefs.u;width:prefs.rail-20*prefs.u;radius:6*prefs.u
                 color:selected?"#242420":selection.pressed?"#d2d2cf":"transparent"
                 Tool {icon:category.modelData[2];selected:category.selected;width:40*prefs.u;anchors.verticalCenter:parent.verticalCenter;enabled:false;opacity:1}
                 Label {text:category.label;x:43*prefs.u;anchors.verticalCenter:parent.verticalCenter;width:parent.width-x-3*prefs.u;
@@ -167,12 +177,17 @@ Rectangle {
             visible:!!prefs.query || prefs.section==="general" || prefs.section==="appearance"
             width:parent.width
             Repeater {
-                model:prefs.query?prefs.results.slice(prefs.page*4,prefs.page*4+4):prefs.section==="appearance"?prefs.general.slice(1,3):prefs.general.slice(0,1)
+                model:prefs.query?prefs.results.slice(prefs.page*4,prefs.page*4+4):prefs.section==="appearance"?prefs.general.slice(1,4):prefs.general.slice(0,1)
                 Option {
                     required property var modelData
-                    label:modelData[0];symbol:modelData[1];caption:modelData[2];value:modelData[3]==="bar"?"":"›"
+                    label:modelData[0];symbol:modelData[1];caption:modelData[2];value:["bar","statusBar"].includes(modelData[3])?"":"›"
                     onClicked:prefs.invoke(modelData[3])
                 }
+            }
+            Label {
+                visible:!prefs.query && prefs.section==="appearance"
+                width:prefs.inner;wrapMode:Text.Wrap;topPadding:14*prefs.u;font.pixelSize:15*prefs.u
+                text:"The status bar shows page activity and timings at the bottom. It hides in Full Screen."
             }
             Label {
                 visible:!prefs.query && prefs.section==="general"
@@ -185,6 +200,29 @@ Rectangle {
                 Tool {title:"Previous settings";icon:"back";enabled:prefs.page>0;onTapped:{prefs.page--;if(prefs.panes.keyboardMode)prefs.focusOption()}}
                 Label {width:prefs.inner-100*prefs.u;horizontalAlignment:Text.AlignHCenter;anchors.verticalCenter:parent.verticalCenter;text:"Page "+(prefs.page+1)}
                 Tool {title:"Next settings";icon:"forward";enabled:(prefs.page+1)*4<prefs.results.length;onTapped:{prefs.page++;if(prefs.panes.keyboardMode)prefs.focusOption()}}
+            }
+        }
+        Column {
+            visible:!prefs.query && prefs.section==="developer" && !!prefs.shell.options.developer
+            width:parent.width
+            Option {
+                label:"Status Bar";symbol:"statusBar";value:prefs.shell.options.statusBar?"On":"Off"
+                onClicked:prefs.invoke("statusBar")
+            }
+            Repeater {
+                model:prefs.diagnostics
+                Option {
+                    required property var modelData
+                    readonly property string op:modelData[3]
+                    readonly property bool toggle:op==="showLoad"||op==="showRender"
+                    label:modelData[0];symbol:modelData[1];caption:modelData[2]
+                    value:toggle?(prefs.shell.options[op]!==false?"On":"Off"):"›"
+                    onClicked:if(toggle)prefs.panes.toggleDisplay(op);else prefs.invoke(op)
+                }
+            }
+            Label {
+                width:prefs.inner;wrapMode:Text.Wrap;topPadding:10*prefs.u;font.pixelSize:14*prefs.u
+                text:"Timers control display only. Logs omit addresses and private tabs. Turning off developer mode clears both logs."
             }
         }
         Column {

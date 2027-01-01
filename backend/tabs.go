@@ -143,6 +143,9 @@ func (b *browser) describeTabs(tabs []tabInfo, msg *update) error {
 				msg.Loading = state.Loading
 			}
 			if state != nil && state.ID == t.Context && state.URL == t.URL {
+				if !item.Private && !state.Loading {
+					msg.Timing = state.Timing
+				}
 				msg.Document = state.Document
 				msg.Zoom = state.Zoom
 				b.zoom = state.Zoom

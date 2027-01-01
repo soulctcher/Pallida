@@ -4,13 +4,39 @@
     const {ContentBlockingAllowList: exceptions} = ChromeUtils.importESModule(
       "moz-src:///toolkit/components/antitracking/ContentBlockingAllowList.sys.mjs")
     const {SitePermissions} = ChromeUtils.importESModule("resource:///modules/SitePermissions.sys.mjs")
+    // Measure in browser chrome, independent of page scripts and screenshot
+    // polling. Share only millisecond timestamps and a per-run sequence.
+    let serial = 0, measure = null
+    function beginLoad(browser, started, route) {
+      measure = PrivateBrowsingUtils.isBrowserPrivate(browser) ? null :
+        {browser, serial:++serial, started, route, loaded:0}
+    }
+    function routeLoad(doc, busy) {
+      const b = current()
+      if (b.browsingContext.currentWindowGlobal?.innerWindowId !== doc ||
+          b.webProgress?.isLoadingDocument || !navigation) return
+      if (busy) {
+        if (measure?.browser !== b || !measure.route || measure.started !== navigation.since)
+          beginLoad(b,navigation.since,true)
+        else measure.loaded = 0
+      } else if (measure?.browser === b && measure.route && measure.started === navigation.since) {
+        measure.loaded = Date.now()
+      }
+    }
     // A page can paint many times before its network load finishes.
     // Follow the same top-level network notifications as the toolbar.
     const progressListener = {
-      onStateChange(browser, progress, request, flags) {
+      onStateChange(browser, progress, request, flags, status) {
         const p = I.nsIWebProgressListener
         if (progress?.isTopLevel && (flags & p.STATE_IS_NETWORK) &&
             (flags & (p.STATE_START | p.STATE_STOP)) && browser === current()) {
+          if (flags & p.STATE_START) {
+            navigation = null
+            beginLoad(browser,Date.now(),false)
+          } else if (measure?.browser === browser && !measure.route && !measure.loaded) {
+            if (Components.isSuccessCode(status)) measure.loaded = Date.now()
+            else measure = null
+          }
           send({event:"loadChanged"})
         }
       }
@@ -37,7 +63,7 @@
       const doc = b.browsingContext.currentWindowGlobal?.innerWindowId
       if (!doc) return {}
       navigation = {doc, since, until:now + 1200}
-      if (pendingView(doc)) send({event:"loadChanged"})
+      if (pendingView(doc)) { routeLoad(doc,true); send({event:"loadChanged"}) }
       return {}
     }
     function dataRequest(subject, topic) {
@@ -51,7 +77,7 @@
         if (navigation?.doc === read.doc && read.start >= navigation.since && read.start <= navigation.until) {
           // Include a follow-up read issued by a route resolver.
           navigation.until = Math.min(navigation.since + 5000, Math.max(navigation.until, Date.now()+300))
-          if (!pendingView(read.doc)) send({event:"loadChanged"})
+          if (!pendingView(read.doc)) { routeLoad(read.doc,false); send({event:"loadChanged"}) }
         }
         return
       }
@@ -62,7 +88,7 @@
       if (!doc || doc !== current().browsingContext.currentWindowGlobal?.innerWindowId) return
       const wasLoading = pendingView(doc)
       reads.set(id,{doc,start:Date.now()})
-      if (!wasLoading && pendingView(doc)) send({event:"loadChanged"})
+      if (!wasLoading && pendingView(doc)) { routeLoad(doc,true); send({event:"loadChanged"}) }
     }
     const dataTopics = ["http-on-modify-request","http-on-stop-request"]
     for (const topic of dataTopics) Services.obs.addObserver(dataRequest,topic)
@@ -87,7 +113,10 @@
         } catch {} // Missing or changing security state stays unverified.
       }
       const loading = !!browser.webProgress?.isLoadingDocument || pendingView(browser.browsingContext.currentWindowGlobal?.innerWindowId)
-      return {id, document, url:uri?.spec.slice(0,8192), security, zoom, loading}
+      if (measure && browser !== measure.browser) measure = null
+      const timing = !loading && measure?.loaded && (uri?.schemeIs("https") || uri?.schemeIs("http")) ?
+        {serial:measure.serial, started:measure.started, loaded:measure.loaded, route:measure.route} : undefined
+      return {id, document, url:uri?.spec.slice(0,8192), security, zoom, loading, timing}
     }
 
     async function identity({op,value}) {

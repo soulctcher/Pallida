@@ -63,6 +63,20 @@ With the Type Folio, use the arrows to highlight a tool. Press **Enter** to add 
 
 Turn on **Settings → Appearance → Bookmarks Toolbar** or press **Ctrl+Shift+B** to show quick links below the address field. The first four bookmarks or folders in the library are visible. The book icon opens the full list.
 
+## Status bar and developer options
+
+Turn on **Settings → Appearance → Status Bar** to display activity and page timings below the page. The bar starts off and hides while typing or using Full Screen. Both timers start when the browser begins a navigation. For links that load a new view within a page, timing starts with the tap that triggered the requests.
+
+- **Load** ends when the browser reports that the page or the view's associated requests have finished.
+- **Render** includes loading. It ends when Qt submits the last changed frame before 900 ms without a new frame. Pallida stops observing after three seconds of updates or when you interact with the page. The waiting interval is excluded. The tablet does not report when the ink finishes refreshing. **Ready** means only image decoding could be timed.
+
+Tap the fox ten times in **About Pallida** to enable developer mode. Open **Settings → Developer Options** at the bottom of the sidebar to show or hide each timer and review two local pages. The timer switches affect the status bar only.
+
+- **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **Capture** is the time spent obtaining the JPEG from the browser. Compare repeated visits to the same page in the same view, with similar network and cache conditions.
+- **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
+
+Recording starts when you enable developer mode. The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode and clear both logs.
+
 ## Tabs, private browsing and history
 
 - **New Tab** or **Ctrl+T** opens an address field. Tap a tab to switch to it, or tap the **Tabs** icon next to **New Tab** in the menu. The tab strip appears with the second tab. The plus button opens another tab. **Ctrl+W** closes the active tab or quits from the last tab.

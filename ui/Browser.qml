@@ -48,6 +48,7 @@ Rectangle {
     }
     function stopLoading() {
         if (!loading || fatal) return
+        timings.note("Stop requested")
         if (navigationStart.running) {
             navigationStart.stop()
             awaitingNavigation=false
@@ -66,6 +67,7 @@ Rectangle {
     property bool fatal: false
     property bool connected: false
     property bool ready: false
+    readonly property alias diagnostics: timings
     readonly property bool menu: panels.mode === "menu"
     readonly property string panel: panels.mode
     property string star: ""
@@ -102,6 +104,7 @@ Rectangle {
     }
     TextEdit {id:clipboard; visible:false; textFormat:TextEdit.PlainText}
     function preferences(section) {
+        if (section==="developer" && !options.developer) section="general"
         hideFind()
         panels.section=section==="address"?"search":section || "general"
         panels.load("settings")
@@ -200,6 +203,8 @@ Rectangle {
         }
         pendingAddress = op==="newTab" || op==="privateTab" || op==="normalTab"
         if (pendingAddress || op==="closeTab" || op==="switchTab" || op==="nextTab") {
+            timings.finish()
+            timings.reset()
             if (editingAddress) endEdit(false)
             input.text=""
             keyboardOpen=false
@@ -216,6 +221,14 @@ Rectangle {
             return
         }
         connected = true
+        if (r.status==="timingError") {
+            timings.note("Could not save a timing")
+            notify("Could not save the page timing.")
+            return
+        }
+        if (r.status==="launch") timings.note("Browser starting")
+        if (r.status==="navigationError") timings.note("Navigation failed")
+        if (r.fatal) timings.note("Browser stopped")
         if (r.status==="suggest") { suggestions.receive(r); return }
         if (r.status==="opening") {
             if (!loading && !fatal && !editingAddress && !panels.visible) {
@@ -233,6 +246,7 @@ Rectangle {
         if (r.status==="zoom") {if(r.zoom)zoom=r.zoom; return}
         if (r.status==="copied") { panels.busy=false;panels.close();copyText(r.copy);return }
         if (r.status==="loading" || r.status==="progress") {
+            timings.reset()
             security=""
             documentKey=""
             status=loadingText
@@ -245,13 +259,20 @@ Rectangle {
             }
         }
         if (r.options) {
+            const toggle = r.status==="setDisplay" && !!options.developer!==!!r.options.developer
             options = r.options
+            if (toggle) {
+                developerNotice.text=options.developer?"Developer mode enabled":"Developer mode disabled"
+                developerTimeout.restart()
+                timings.note("Developer mode enabled")
+            }
             if (r.status==="setBar") refreshBookmarks()
             if (r.status==="options") return
         }
         if (r.status==="bar") { favorites=r.list?.items||[]; return }
         if (["bookmark","removeBookmark","editBookmark","addBookmark","addFolder","editFolder","removeFolder","moveBookmark"].includes(r.status)) refreshBookmarks()
         if (r.status==="page") {
+            if (activeTab!==(r.active||"") || documentKey!==(r.document||"")) timings.reset()
             if (editingAddress && (activeTab!==(r.active||"") || privateMode!==!!r.private)) endEdit(false)
             // An unchanged frame or a route change alone can arrive while
             // the old content is still visible. Wait for the content paint.
@@ -302,9 +323,11 @@ Rectangle {
         address = r.address || ""
         tabs = r.tabs || 1
         singlePage = !!r.reader
+        if (!ready) timings.note("First browser frame received")
         if (r.image) display.source = r.image
         ready = true
         status = awaitingNavigation || r.loading ? loadingText : ""
+        timings.page(r)
         if (!panels.visible && !editingAddress && !finding && (tappedPage || fieldFocused !== !!r.editing)) {
             if (r.editing && tappedPage) keyboardOpen = true
             else if (!r.editing) keyboardOpen = false
@@ -337,8 +360,12 @@ Rectangle {
         keyboardOpen = false
         root.forceActiveFocus()
         if (openPage) {
-            const route=/^about:preferences(?:#(general|search|address|downloads|privacy|home|appearance|passwords))?$/i.exec(value)
+            const route=/^about:preferences(?:#(general|search|address|downloads|privacy|home|appearance|passwords|developer))?$/i.exec(value)
             if(route) preferences((route[1]||"general").toLowerCase())
+            else if (/^about:(timings|events)$/i.test(value)) {
+                if (options.developer) panels.openLog(value.toLowerCase().slice(6))
+                else notify("Page unavailable.")
+            }
             else action("visit",value)
         }
     }
@@ -357,6 +384,7 @@ Rectangle {
         if (suggestions.typed!==input.text) suggestions.changed()
     }
     function setReading(value) {
+        timings.finish()
         panels.close()
         keyboardOpen = false
         reading = value
@@ -571,7 +599,10 @@ Rectangle {
             anchors.fill: parent
             cache: false
             smooth: true
-            onStatusChanged: if (status === Image.Error) {
+            onStatusChanged: if (status === Image.Ready) timings.imageReady()
+            else if (status === Image.Error) {
+                timings.reset()
+                timings.note("Page image unavailable")
                 root.problem = "Page image unavailable. Choose Redraw in the menu."
                 problemTimer.restart()
             }
@@ -689,8 +720,12 @@ Rectangle {
     }
     FindBar {
         id:finder; shell:root
-        anchors.bottom:keys.top; width:root.width
+        anchors.bottom:timings.top; width:root.width
         visible:root.finding; enabled:!panels.visible
+    }
+    TimingBar {
+        id:timings; shell:root; pageImage:display
+        anchors.bottom:keys.top; width:root.width
     }
     Panels {
         id: panels
@@ -707,5 +742,19 @@ Rectangle {
         y: root.height - root.keyboardInset
         onTyped: value => root.key(value)
         onDismiss: if (root.editingAddress) root.endEdit(false); else root.keyboardOpen = false
+    }
+    Timer {id:developerTimeout;interval:2600}
+    Rectangle {
+        visible:developerTimeout.running
+        anchors.horizontalCenter:parent.horizontalCenter
+        anchors.bottom:keys.top
+        anchors.bottomMargin:timings.height+14*root.u
+        color:"#222220";radius:6*root.u
+        width:developerNotice.implicitWidth+32*root.u;height:44*root.u
+        Text {
+            id:developerNotice
+            anchors.centerIn:parent
+            color:"white";font.family:"Noto Sans";font.pixelSize:17*root.u;font.weight:Font.Medium
+        }
     }
 }

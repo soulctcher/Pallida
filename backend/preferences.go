@@ -22,6 +22,10 @@ type preferences struct {
 	Home             string `json:"home"`
 	Layout           string `json:"layout"`
 	Bar              bool   `json:"bar"`
+	StatusBar        bool   `json:"statusBar"`
+	Developer        bool   `json:"developer"`
+	ShowLoad         bool   `json:"showLoad"`
+	ShowRender       bool   `json:"showRender"`
 	Folder           string `json:"folder"`
 	FolderName       string `json:"folderName,omitempty"`
 }
@@ -90,7 +94,7 @@ func validLayout(layout string) bool {
 }
 func loadPreferences(dir, home string) preferences {
 	// Older interface files have no address bar preferences.
-	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true}
+	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true, ShowLoad: true, ShowRender: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "interface.json")); err == nil {
 		json.Unmarshal(data, &pref)
 	}
@@ -136,6 +140,26 @@ func (p *preferences) save(dir string, cmd command) update {
 		err = atomicFile(filepath.Join(dir, "home"), []byte(next.Home+"\n"))
 	} else {
 		switch cmd.Op {
+		case "setDisplay":
+			if cmd.Fields == nil || (cmd.Value != "on" && cmd.Value != "off") {
+				return update{Error: "Choose a display setting."}
+			}
+			on := cmd.Value == "on"
+			switch {
+			case cmd.Fields.Name == "statusBar":
+				next.StatusBar = on
+			case cmd.Fields.Name == "developer":
+				next.Developer = on
+				if !on {
+					next.ShowLoad, next.ShowRender = true, true
+				}
+			case next.Developer && cmd.Fields.Name == "showLoad":
+				next.ShowLoad = on
+			case next.Developer && cmd.Fields.Name == "showRender":
+				next.ShowRender = on
+			default:
+				return update{Error: "Unknown display setting."}
+			}
 		case "setAddressOption":
 			if cmd.Fields == nil || (cmd.Value != "on" && cmd.Value != "off") {
 				return update{Error: "Choose an address bar setting."}

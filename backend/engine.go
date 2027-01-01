@@ -84,10 +84,12 @@ func (b *browser) capture() (update, error) {
 		msg.Editing, msg.Reader = values[0].Value, values[1].Value
 	}
 	var shot struct{ Data string }
+	before := time.Now()
 	err = b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": 0.93}}, &shot)
 	if err != nil {
 		return msg, err
 	}
+	captureMS := time.Since(before).Milliseconds()
 	// A redirect can finish while Gecko paints. Never attach a verified
 	// indicator from the old document to a frame from another document.
 	if msg.Security == "secure" {
@@ -99,6 +101,12 @@ func (b *browser) capture() (update, error) {
 		if s == nil || s.ID != b.tab || s.Document != msg.Document || s.URL != url || s.Security != msg.Security {
 			return msg, browserError("library changed")
 		}
+		if msg.Timing != nil && (s.Timing == nil || *s.Timing != *msg.Timing) {
+			msg.Timing = nil
+		}
+	}
+	if msg.Timing != nil {
+		msg.Timing.Capture = captureMS
 	}
 	msg.Frame = shot.Data
 	msg.Status = "page"

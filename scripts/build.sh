@@ -19,6 +19,8 @@ cat > build/resources.qrc <<'QRC'
 <file alias="ui/AddressSuggestions.qml">../ui/AddressSuggestions.qml</file>
 <file alias="ui/BookmarkIcon.qml">../ui/BookmarkIcon.qml</file>
 <file alias="ui/FindBar.qml">../ui/FindBar.qml</file>
+<file alias="ui/TimingBar.qml">../ui/TimingBar.qml</file>
+<file alias="ui/LogPage.qml">../ui/LogPage.qml</file>
 <file alias="ui/Preferences.qml">../ui/Preferences.qml</file>
 <file alias="ui/Browser.qml">../ui/Browser.qml</file>
 <file alias="ui/Panels.qml">../ui/Panels.qml</file>
