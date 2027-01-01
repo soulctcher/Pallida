@@ -15,25 +15,25 @@ QtObject {
             throw Error("Missing service")
         const controller = api.controller
             ? "typeof " + api.controller + " !== 'undefined' ? " + api.controller + " : null" : "null"
-        const native = Qt.createQmlObject(
+        const bindings = Qt.createQmlObject(
             "import QtQuick\nimport " + api.module + "\nQtObject {\n" +
             "    readonly property var store: " + api.store + "\n" +
             "    readonly property var controller: " + controller + "\n" +
             "    readonly property var importer: " + api.importer + "\n}", bridge)
-        if (!native.store || typeof native.store[api.ready] !== "boolean" ||
-                !native.importer || typeof native.importer[api.submit] !== "function")
+        if (!bindings.store || typeof bindings.store[api.ready] !== "boolean" ||
+                !bindings.importer || typeof bindings.importer[api.submit] !== "function")
             throw Error("Service unavailable")
         stage = "library"
-        if (!native.store[api.ready]) throw Error("Not ready")
+        if (!bindings.store[api.ready]) throw Error("Not ready")
         if (destination==="create") {
             stage="folder"
-            const folders = typeof native.controller?.[api.create] === "function" ? native.controller : native.store
+            const folders = bindings.controller && typeof bindings.controller[api.create] === "function" ? bindings.controller : bindings.store
             if (!api.create || typeof folders[api.create] !== "function") throw Error("No folder service")
             destination = folders[api.create]("", "Pallida PDFs").toString()
             if (!/^[a-f0-9-]{36}$/.test(destination)) throw Error("No folder")
         }
         stage="document"
-        native.importer[api.submit]([Qt.resolvedUrl(source)], destination)
+        bindings.importer[api.submit]([Qt.resolvedUrl(source)], destination)
         return destination
     }
 }
