@@ -6,7 +6,7 @@ Rectangle {
     required property var shell
     required property var pageImage
     readonly property real u: Math.min(shell.u, width/535)
-    readonly property real unit: Math.min(u, width/720)
+    readonly property real unit: Math.min(u, width/802)
     readonly property bool enabledLog: !!shell.options.developer
     readonly property double opened: Date.now()
     property var events: []
@@ -195,7 +195,14 @@ Rectangle {
             height:parent.height;anchors.horizontalCenter:parent.horizontalCenter
             spacing:13*bar.unit
             Value { objectName:"jpegPercent";text:"JPG "+bar.shell.jpegQuality+"%" }
-            Value { objectName:"renderPercent";text:"Render "+bar.shell.renderPercent+"%" }
+            Value {
+                objectName:"renderPercent"
+                // Use the decoded frame. At fractional zoom the browser
+                // can round dimensions differently from the requested size.
+                readonly property size pixels:bar.pageImage.sourceSize
+                text:"Render "+bar.shell.renderPercent+"%"+(bar.pageImage.status===Image.Ready &&
+                     pixels.width>0 && pixels.height>0 ? " ("+pixels.width+"×"+pixels.height+")" : "")
+            }
             Value { objectName:"zoomPercent";text:"Zoom "+bar.shell.zoom+"%" }
         }
         Divider { objectName:"timingDivider";visible:bar.showTimes;anchors.right:parent.right }

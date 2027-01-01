@@ -79,7 +79,8 @@ Pallida usually spaces captures at least 350 ms apart, measured from the end of 
 With developer mode and the status bar enabled, tap **JPG**, **Render** or **Zoom** to open **Page display**. Choose a value to redraw the current page without reloading. The bar shows the percentages in use, including the values chosen automatically.
 
 - **JPEG quality** controls compression of the whole page, including text. **Auto** uses 93% quality at 100% zoom or below and 100% quality when zoomed in. Fixed choices are 50%, 75%, 93% and 100%. Even 100% JPEG can lose some detail.
-- **Render size** sets the percentage of the available width and height that Pallida captures. **Auto** uses 50% in normal view and 100% in Full Screen. Choose 33%, 50%, 75% or 100% to use the same setting in both views. Try 100% for sharper text with the toolbar visible. Smaller frames usually redraw faster.
+- **Render size** sets how much space a site has to lay out the page. Choose 33%, 50%, 75% or 100% of the available width and height. At 100%, the site gets twice the width and height it gets at 50%. You can see more of the page, text gets smaller and some sites switch to a wider layout. The numbers in parentheses beside Render show the actual image width and height in pixels.
+- **Auto** keeps the default text size. It draws at 50% resolution with the toolbar visible and 100% in Full Screen. Choose a fixed percentage to change the layout in both views.
 - **Page zoom** changes the size of text and images on the site. Tap 100% to reset it.
 
 You can also change JPEG quality and render size under **Settings → Developer Options**.

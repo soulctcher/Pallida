@@ -159,12 +159,17 @@ Rectangle {
     readonly property var jpegChoices: [0,50,75,93,100]
     readonly property var renderChoices: [0,33,50,75,100]
     readonly property int jpegQuality: (options.developer && options.jpegQuality) || (zoom>100?100:93)
-    readonly property int renderPercent: (options.developer && options.renderPercent) || (reading?100:50)
+    readonly property bool fixedRender: !!(options.developer && options.renderPercent)
+    readonly property int renderPercent: fixedRender ? options.renderPercent : (reading?100:50)
     readonly property real density: Math.max(.8, Math.min(3.4, u))
-    readonly property int pageWidth: Math.min(2160, Math.max(250, Math.round(page.width / density)))
-    readonly property int pageHeight: Math.min(2160, Math.max(100, Math.round(page.height / density)))
+    // Fixed sizes change the actual browser viewport. At 100% page zoom,
+    // each CSS pixel gets one output pixel. Auto keeps a comfortable layout
+    // when switching to a sharper full-screen frame.
+    readonly property real layoutScale: fixedRender ? renderPercent / 100 : 1 / density
+    readonly property int pageWidth: Math.min(2160, Math.max(250, Math.round(page.width * layoutScale)))
+    readonly property int pageHeight: Math.min(2160, Math.max(100, Math.round(page.height * layoutScale)))
     readonly property real resolution: Math.min(Math.sqrt(3980000 / (pageWidth * pageHeight)),
-                                               Math.max(.5, density * renderPercent / 100))
+                                               fixedRender ? 1 : Math.max(.5, density * renderPercent / 100))
     function showDisplayMenu() {
         if (!options.developer || panels.visible || panels.busy || !ready || fatal) return
         if (editingAddress) endEdit(false)

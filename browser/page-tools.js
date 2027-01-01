@@ -51,10 +51,6 @@
       }
     }
     function watchWindow(w) {
-      // Allow 960 CSS pixels on either axis plus the hidden browser chrome.
-      // Restored profiles and new private windows can start smaller.
-      if (w.outerWidth < 1024 || w.outerHeight < 1152)
-        w.resizeTo(Math.max(1024,w.outerWidth),Math.max(1152,w.outerHeight))
       w.gBrowser.addTabsProgressListener(progressListener)
     }
     for (const w of windows()) watchWindow(w)
@@ -174,6 +170,13 @@
     function sizeViewport({value,width,height}) {
       const b = current()
       if (value !== NavigableManager.getIdForBrowser(b)) return {error:"changed"}
+      // Keep the real content area large enough for pointer events. The
+      // outer window needs room for hidden chrome even in a private tab.
+      const w = activeWindow()
+      const outerWidth = Math.max(1024,width+64)
+      const outerHeight = Math.max(1152,height+192)
+      if (w.outerWidth !== outerWidth || w.outerHeight !== outerHeight)
+        w.resizeTo(outerWidth,outerHeight)
       b.style.width = width + "px"
       b.style.height = height + "px"
       b.ownerDocument.synchronouslyUpdateRemoteBrowserDimensions(true)

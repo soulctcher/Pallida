@@ -36,7 +36,7 @@ Rectangle {
         ["Render time","full","First paint to final frame submission","showRender"],
         ["Total time","history","Load and render, counting overlap once","showTotal"],
         ["JPEG quality","options","Compression of page images","jpegQuality"],
-        ["Render size","full","Page resolution","renderPercent"],
+        ["Render size","full","Browser viewport size","renderPercent"],
         ["Page timings","statusBar","Last 40 regular loads on this device","timings"],
         ["Session log","book","Browser events since launch","events"]
     ] : []

@@ -104,9 +104,9 @@ func startBrowser(ctx context.Context, profile string) (*browser, func(), error)
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), "MOZ_HEADLESS=1", "MOZ_CRASHREPORTER_DISABLE=1", "MOZ_ENABLE_WAYLAND=0", "GSETTINGS_BACKEND=memory", "PULSE_SERVER=unix:/nonexistent", "NO_AT_BRIDGE=1")
-	// A virtual viewport can paint past the headless screen, but Gecko
-	// clips trusted pointer events at the real window's content edge.
-	cmd.Env = append(cmd.Env, "MOZ_HEADLESS_HEIGHT=1280")
+	// Allow the longest Paper Pro dimension plus browser chrome on either
+	// axis. A smaller screen can paint the page but clips trusted taps.
+	cmd.Env = append(cmd.Env, "MOZ_HEADLESS_WIDTH=2304", "MOZ_HEADLESS_HEIGHT=2432")
 	var ln *net.UnixListener
 	if bundled {
 		l, remove, err := startIntegration()

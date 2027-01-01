@@ -1587,7 +1587,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Caption {
                 topPadding:9*panes.u;bottomPadding:9*panes.u
                 text:picker.jpeg?"Automatic uses 93% quality at normal zoom or below and 100% when you zoom in. A fixed choice applies at every zoom level.":
-                     "Automatic uses 50% of the available width and height in normal view and 100% in Full Screen. A fixed choice applies in both views."
+                     "Automatic keeps text at a comfortable size and sharpens the page in Full Screen. A fixed percentage sets the browser’s width and height in both views."
             }
             Repeater {
                 model:picker.jpeg?panes.shell.jpegChoices:panes.shell.renderChoices
@@ -1602,7 +1602,7 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Caption {
                 topPadding:9*panes.u
                 text:picker.jpeg?"Lower quality sends smaller page images and can blur fine detail. The page redraws without reloading.":
-                     "Higher resolution can sharpen text and fine lines. Lower resolution draws faster. Page zoom stays the same."
+                     "Higher percentages fit more of the page on screen and make text smaller. Use page zoom to enlarge text."
             }
         }
     }
