@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/maphash"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -129,6 +130,12 @@ func (b *browser) capture() (update, error) {
 		if s == nil || s.ID != b.tab || s.Document != msg.Document || s.URL != url || s.Security != msg.Security {
 			return msg, browserError("library changed")
 		}
+		if s.Loading {
+			msg.Loading = true
+		}
+		if !msg.Private && !msg.Loading && validURL(url) {
+			msg.resume = url
+		}
 		if msg.Timing != nil && (s.Timing == nil || *s.Timing != *msg.Timing) {
 			msg.Timing = nil
 		}
@@ -225,7 +232,7 @@ func runEngine(parent context.Context, home string) {
 	defer cancel()
 	enc := json.NewEncoder(os.Stdout)
 	send := func(u update) {
-		if enc.Encode(u) != nil {
+		if enc.Encode(engineReply{update: u, Resume: u.resume}) != nil {
 			cancel()
 		}
 	}
@@ -284,7 +291,7 @@ func runEngine(parent context.Context, home string) {
 	b, closeBrowser, err := startBrowser(ctx, profile)
 	defer closeBrowser()
 	if err != nil {
-		fatal("Pallida did not start. Close the app and try again.")
+		fatal("Pallida did not start. Try again.")
 		return
 	}
 	if err = b.init(); err != nil {
@@ -304,8 +311,13 @@ func runEngine(parent context.Context, home string) {
 		}
 	}
 	send(update{Status: "loading", Loading: true})
-	if err = b.apply(first, home); err != nil {
-		fatal("Could not open the home page. Check your connection and reopen Pallida.")
+	target := home
+	if validHome(first.Value) {
+		target = first.Value
+	}
+	first.Value = ""
+	if err = b.apply(first, target); err != nil {
+		fatal("Could not open the page. Check your connection.")
 		return
 	}
 	var events <-chan update
@@ -330,13 +342,16 @@ func runEngine(parent context.Context, home string) {
 	settle := time.NewTimer(5 * time.Second)
 	var latePaint, loadCheck <-chan time.Time
 	defer settle.Stop()
-	var previous string
+	// Retain only a fingerprint between frames. A full-quality screenshot
+	// can otherwise keep several megabytes of encoded data alive.
+	seed := maphash.MakeSeed()
+	var previous uint64
 	var lastCapture int64
 	failures := 0
 	handle := func(err error, navigation bool) bool {
 		var problem browserError
 		if !errors.As(err, &problem) {
-			fatal("Pallida stopped responding. Close and reopen the app.")
+			fatal("The browser stopped responding.")
 			return false
 		}
 		out := update{Error: explain(err)}
@@ -382,7 +397,7 @@ func runEngine(parent context.Context, home string) {
 			}
 			if cmd.navigates() {
 				send(update{Status: "loading", Loading: true})
-				previous = ""
+				previous = 0
 			}
 			switch cmd.Op {
 			case "panBounds":
@@ -434,7 +449,7 @@ func runEngine(parent context.Context, home string) {
 					continue
 				}
 				if u.Status == "loading" {
-					previous = ""
+					previous = 0
 				}
 			case "fetchPDF", "pollPDF", "cancelPDF", "importLinkedPDF":
 				u, err := b.pdfLinkAction(cmd.Op)
@@ -483,7 +498,7 @@ func runEngine(parent context.Context, home string) {
 			}
 			if cmd.Op == "newTab" || cmd.Op == "privateTab" || cmd.Op == "normalTab" || cmd.Op == "switchTab" || cmd.Op == "closeTab" || cmd.Op == "nextTab" {
 				send(update{Status: "loading"})
-				previous = ""
+				previous = 0
 			}
 			schedule(110 * time.Millisecond)
 			settle.Reset(2200 * time.Millisecond)
@@ -491,7 +506,7 @@ func runEngine(parent context.Context, home string) {
 				latePaint = time.After(5600 * time.Millisecond)
 			}
 			if cmd.Op == "paint" || cmd.Op == "size" {
-				previous = ""
+				previous = 0
 			}
 		case <-firstDocument:
 			firstDocument = nil
@@ -523,13 +538,14 @@ func runEngine(parent context.Context, home string) {
 			if u.Address != "" {
 				firstDocument = nil
 			}
-			if u.Frame == previous {
+			fingerprint := maphash.String(seed, u.Frame)
+			if previous != 0 && fingerprint == previous {
 				u.Frame = ""
 				if u.Timing != nil {
 					u.Timing.Capture = lastCapture
 				}
 			} else {
-				previous = u.Frame
+				previous = fingerprint
 				lastCapture = u.captureMS
 			}
 			send(u)

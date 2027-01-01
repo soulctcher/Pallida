@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -65,6 +66,8 @@ type command struct {
 }
 type update struct {
 	captureMS int64
+	resume    string
+	CanResume bool              `json:"canResume,omitempty"`
 	Timing    *pageTiming       `json:"timing,omitempty"`
 	Timings   []timingRecord    `json:"timings,omitempty"`
 	Revision  int               `json:"revision,omitempty"`
@@ -137,32 +140,34 @@ func engineCommand(home string) (*exec.Cmd, error) {
 		"-p", "BindPaths=" + base + "/profile:/profile",
 		"-p", "User=nobody", "-p", "NoNewPrivileges=yes", "-p", "PrivateDevices=yes",
 		"-p", "PrivateTmp=yes", "-p", "ProtectSystem=strict", "-p", "ReadWritePaths=/profile",
-		"-p", "MountAPIVFS=yes", "-p", "MemoryMax=900M", "-p", "TasksMax=384", "-p", "TimeoutStopSec=6",
+		// Begin reclaiming memory before a full-size frame hits the hard limit.
+		"-p", "MemoryHigh=768M", "-p", "MemoryMax=900M",
+		"-p", "MountAPIVFS=yes", "-p", "TasksMax=384", "-p", "TimeoutStopSec=6",
 		"-E", "HOME=/profile", "-E", "LANG=C", "/engine", "--engine", home}
 	return exec.Command("systemd-run", args...), nil
 }
 
-func readPacket(c *net.UnixConn) ([]byte, error) {
+func readPacket(c *net.UnixConn) (command, error) {
 	var h [8]byte
 	for {
 		n, err := c.Read(h[:])
 		if err != nil {
-			return nil, err
+			return command{}, err
 		}
 		if n != 8 {
-			return nil, errors.New("invalid packet header")
+			return command{}, errors.New("invalid packet header")
 		}
 		kind, size := binary.LittleEndian.Uint32(h[:]), binary.LittleEndian.Uint32(h[4:])
 		if kind == 0xffffffff {
-			return nil, io.EOF
+			return command{}, io.EOF
 		}
 		if size > 16384 {
-			return nil, errors.New("oversized control")
+			return command{}, errors.New("oversized control")
 		}
 		b := make([]byte, size+1)
 		if size > 0 {
 			if n, err = c.Read(b); err != nil || n != int(size) {
-				return nil, errors.New("incomplete control")
+				return command{}, errors.New("incomplete control")
 			}
 		}
 		if kind != 1 {
@@ -172,7 +177,7 @@ func readPacket(c *net.UnixConn) ([]byte, error) {
 		if json.Unmarshal(b[:size], &input) != nil {
 			continue
 		}
-		return json.Marshal(input)
+		return input, nil
 	}
 }
 func sendPacket(c *net.UnixConn, msg update) error {
@@ -209,13 +214,13 @@ func frameFile(dir string, seq int, msg *update) error {
 	}
 	return nil
 }
-func relay(ctx context.Context, c *net.UnixConn, home string) error {
+func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) error {
 	dir, err := os.MkdirTemp("", "pallida-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	cmd, err := engineCommand(home)
+	cmd, err := s.launch(s.home)
 	if err != nil {
 		return err
 	}
@@ -241,39 +246,15 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 			<-done
 		}
 	}()
-	controls := make(chan []byte, 8)
 	ctx, cancel := context.WithCancel(ctx)
-	// The startup error path waits on this socket after relay returns.
-	// Retire the packet reader first so two routines cannot split a packet.
-	readingDone := make(chan struct{})
-	defer func() {
-		cancel()
-		c.SetReadDeadline(time.Now())
-		<-readingDone
-		c.SetReadDeadline(time.Time{})
-	}()
-	go func() {
-		defer close(readingDone)
-		defer close(controls)
-		for {
-			b, err := readPacket(c)
-			if err != nil {
-				return
-			}
-			select {
-			case controls <- b:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	replies := make(chan update)
+	defer cancel()
+	replies := make(chan engineReply)
 	go func() {
 		defer close(replies)
 		scan := bufio.NewScanner(out)
 		scan.Buffer(make([]byte, 65536), 96<<20)
 		for scan.Scan() {
-			var u update
+			var u engineReply
 			if json.Unmarshal(scan.Bytes(), &u) != nil {
 				return
 			}
@@ -284,66 +265,56 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 			}
 		}
 	}()
-	pen := make(chan bool, 2)
-	if runtime.GOARCH == "arm64" {
-		go proximity(ctx, pen)
-	}
 	seq := 0
 	privateFrames := false
 	disk, root := base, libraryRoot
 	if runtime.GOARCH != "arm64" {
 		disk, root = dir, dir
 	}
-	options := loadPreferences(disk, home)
+	options := loadPreferences(disk, s.home)
+	first.Developer = options.Developer
+	first.JPEGQuality = options.JPEGQuality
+	// Start the browser before resolving a custom folder. A large
+	// document library should not delay browser initialization.
+	if _, err := in.Write(encodeCommand(first)); err != nil {
+		return err
+	}
+	if options.Folder != "" {
+		index, _ := scanLibrary(root, time.Time{})
+		options.FolderName = index.folder(options.Folder)
+	}
+	if err := sendPacket(c, update{Status: "options", Options: &options}); err != nil {
+		return err
+	}
 	log := timingLog{dir: disk}
 	var pending *pdfImport
 	var verify <-chan time.Time
 	var printing bool
 	var target string
 	reject := func(message string) error { return sendPacket(c, update{Error: message}) }
-	started := false
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case packet, ok := <-controls:
+		case control, ok := <-s.controls:
 			if !ok {
 				return nil
 			}
-			var control command
-			if json.Unmarshal(packet, &control) != nil {
-				continue
-			}
 			switch control.Op {
-			case "start":
-				if started {
-					continue
-				}
-				started = true
-				control.Developer = options.Developer
-				control.JPEGQuality = options.JPEGQuality
-				packet, _ = json.Marshal(control)
-				// Start the browser before resolving a custom folder. A large
-				// document library should not delay browser initialization.
-				if _, err := in.Write(append(packet, '\n')); err != nil {
-					return err
-				}
-				if options.Folder != "" {
-					index, _ := scanLibrary(root, time.Time{})
-					options.FolderName = index.folder(options.Folder)
-				}
-				if err := sendPacket(c, update{Status: "options", Options: &options}); err != nil {
-					return err
-				}
+			case "start", "retry", "restartBlank", "setHome", "displayOptions":
 				continue
-			case "setHome", "displayOptions":
-				continue
+			case "newTab", "privateTab", "normalTab", "switchTab", "nextTab", "closeTab":
+				// A crash during a tab change must not reopen the previous tab.
+				s.resume = ""
+			case "target":
+				if control.Value == "new" || control.Value == "private" || control.Value == "duplicate" {
+					s.resume = ""
+				}
 			case "suggest":
 				control.Fields = &fields{History: options.SuggestHistory && !privateFrames, Bookmarks: options.SuggestBookmarks}
 				if !control.Fields.History && !control.Fields.Bookmarks {
 					continue
 				}
-				packet, _ = json.Marshal(control)
 			case "visit", "search":
 				provider := options.Search
 				if !options.AddressSearch {
@@ -368,7 +339,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 					}
 					continue
 				}
-				packet, _ = json.Marshal(command{Op: "go", Value: address})
+				control = command{Op: "go", Value: address}
 			case "recordTiming":
 				if options.Developer && log.record(control) != nil {
 					if err := sendPacket(c, update{Status: "timingError"}); err != nil {
@@ -415,8 +386,8 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				msg := next.save(disk, control)
 				if msg.Error == "" {
 					if next.Developer != options.Developer || next.JPEGQuality != options.JPEGQuality {
-						mode, _ := json.Marshal(command{Op: "displayOptions", Developer: next.Developer, JPEGQuality: next.JPEGQuality})
-						if _, err := in.Write(append(mode, '\n')); err != nil {
+						mode := command{Op: "displayOptions", Developer: next.Developer, JPEGQuality: next.JPEGQuality}
+						if _, err := in.Write(encodeCommand(mode)); err != nil {
 							return err
 						}
 					}
@@ -428,7 +399,8 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				if msg.Error != "" || control.Op != "saveHome" {
 					continue
 				}
-				packet, _ = json.Marshal(command{Op: "setHome", Value: options.Home})
+				s.home = options.Home
+				control = command{Op: "setHome", Value: options.Home}
 			case "folders":
 				index, err := scanLibrary(root, time.Time{})
 				if err != nil {
@@ -487,7 +459,7 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 				verify = time.After(550 * time.Millisecond)
 				continue
 			}
-			if _, err := in.Write(append(packet, '\n')); err != nil {
+			if _, err := in.Write(encodeCommand(control)); err != nil {
 				return err
 			}
 		case <-verify:
@@ -509,16 +481,18 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 			} else {
 				verify = time.After(1200 * time.Millisecond)
 			}
-		case nearby := <-pen:
+		case nearby := <-s.pen:
 			if sendPacket(c, update{Near: &nearby}) != nil {
 				return nil
 			}
-		case msg, ok := <-replies:
-			if !ok {
+		case reply, ok := <-replies:
+			if !ok || reply.Fatal {
 				return errors.New("engine exited")
 			}
+			msg := reply.update
 			// Only host-generated options and file URLs may reach AppLoad.
 			msg.Options = nil
+			msg.CanResume = false
 			if msg.Status == "importPDF" {
 				continue
 			}
@@ -554,18 +528,14 @@ func relay(ctx context.Context, c *net.UnixConn, home string) error {
 			if err := sendPacket(c, msg); err != nil {
 				return nil
 			}
-			if msg.Fatal {
-				select {
-				case <-controls:
-				case <-ctx.Done():
-				}
-				return nil
-			}
+			s.observe(reply)
 		}
 	}
 }
 
 func main() {
+	// Leave room for browser surfaces while streaming large JPEG frames.
+	debug.SetMemoryLimit(64 << 20)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	if len(os.Args) == 3 && os.Args[1] == "--engine" {
@@ -597,15 +567,8 @@ func main() {
 		data, _ := os.ReadFile(base + "/home")
 		home = strings.TrimSpace(string(data))
 	}
-	if home == "" {
+	if !validHome(home) {
 		home = defaultHome
 	}
-	if !validHome(home) || relay(ctx, c, home) != nil {
-		sendPacket(c, update{Error: "Pallida could not start. Check the installation and try again.", Fatal: true})
-		for {
-			if _, err := readPacket(c); err != nil {
-				return
-			}
-		}
-	}
+	serve(ctx, c, home, engineCommand)
 }

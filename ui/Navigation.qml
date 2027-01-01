@@ -18,6 +18,7 @@ Item {
     component Tool: ControlKey { unit:nav.unit; guard:nav.shell; width:nav.toolWidth }
     Row {
         visible: nav.strip>0
+        enabled: nav.shell.ready && !nav.shell.fatal
         height:nav.strip
         spacing:2*nav.unit
         Repeater {
@@ -59,6 +60,7 @@ Item {
         visible: !nav.shell.editingAddress
         Tool {
             visible: nav.shell.privateMode
+            enabled: nav.shell.ready && !nav.shell.fatal
             icon:"private"; title:"Private Browsing"; selected:true
             color:"#5b3288"
             onTapped:nav.panes.open("privateInfo")
@@ -142,6 +144,7 @@ Item {
         y:nav.strip+nav.shell.bar
         height:nav.favorites
         visible:nav.favorites>0 && !nav.shell.editingAddress
+        enabled: nav.shell.ready && !nav.shell.fatal
         Repeater {
             model:nav.shell.favorites.slice(0,4)
             Rectangle {

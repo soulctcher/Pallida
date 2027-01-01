@@ -34,7 +34,11 @@ user_pref("browser.warnOnQuitShortcut", false);
 user_pref("browser.cache.disk.enable", true);
 user_pref("browser.cache.disk.smart_size.enabled", false);
 user_pref("browser.cache.disk.capacity", 49152);
-user_pref("browser.cache.memory.capacity", 32768);
+user_pref("browser.cache.memory.capacity", 16384);
+// Free unused decoded pages sooner. Keep room for the current spread,
+// the compositor and the JPEG encoder under the tablet's memory limit.
+user_pref("image.mem.surfacecache.max_size_kb", 131072);
+user_pref("image.mem.surfacecache.min_expiration_ms", 10000);
 user_pref("dom.ipc.processCount", 2);
 user_pref("dom.ipc.processCount.webIsolated", 1);
 user_pref("dom.ipc.processPrelaunch.enabled", false);

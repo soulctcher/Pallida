@@ -2,6 +2,7 @@
 
 ## 0.7.2
 
+- If the browser stops, choose **Retry** to reopen the last available secure page or **New Tab** to start fresh. Private pages stay out of recovery. Pallida also frees unused page images sooner.
 - Pinch or spread two fingers to zoom. Horizontal swipes pan wide pages and scrollable sections. They no longer send arrow keys.
 - In developer mode, the status bar shows the frame dimensions beside Render. Tap the percentages to change JPEG quality, viewport size or page zoom. A larger fixed viewport fits more of the page on screen.
 - Total now includes late page data and early painting, counting the overlap once. Existing page timing entries also show the corrected totals.

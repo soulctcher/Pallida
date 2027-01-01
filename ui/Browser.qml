@@ -65,6 +65,32 @@ Rectangle {
     property string address: ""
     property string problem: ""
     property bool fatal: false
+    property bool canResume: false
+    property bool newTabOnly: false
+    property bool resumeFull: false
+    property bool restoring: false
+    function restartBrowser(blank) {
+        if (!fatal) return
+        restoring = !blank && canResume
+        ready = false
+        fatal = false
+        problem = ""
+        status = restoring ? "Reopening page…" : starting
+        display.source = ""
+        address = ""
+        site = "Pallida"
+        privateMode = false
+        singlePage = false
+        tabs = 1
+        zoom = 100
+        reading = restoring && resumeFull
+        // Allow the toolbar and Full Screen to settle before sizing the engine.
+        Qt.callLater(() => root.sizeRequest(blank ? "restartBlank" : "retry"))
+    }
+    function recoveryKey(event) {
+        return fatal && ((!event.modifiers && [Qt.Key_Return,Qt.Key_Enter].includes(event.key)) ||
+                         (event.modifiers===Qt.ControlModifier && [Qt.Key_R,Qt.Key_T].includes(event.key)))
+    }
     property bool connected: false
     property bool ready: false
     readonly property alias diagnostics: timings
@@ -327,17 +353,44 @@ Rectangle {
         if (r.error) {
             fatal = !!r.fatal
             if (fatal) {
+                canResume = !!r.canResume
+                newTabOnly = r.status === "newTabOnly"
+                resumeFull = reading
+                restoring = false
+                ready = false
                 reading = false
-                editingAddress = false
+                openingLink.stop()
+                problemTimer.stop()
+                developerTimeout.stop()
+                if (editingAddress) endEdit(false)
+                hideFind()
+                suggestions.reset()
+                input.text=""
+                tappedPage=false
+                fieldFocused=false
                 keyboardOpen = false
+                panels.pendingDownloads=[]
                 panels.close()
+                timings.reset()
+                timings.lastSerial=0
+                tabList=[]
+                activeTab=""
+                documentKey=""
+                security=""
+                star=""
+                if (privateMode) {
+                    display.source=""
+                    address=""
+                    site="Private Browsing"
+                }
+                forceActiveFocus()
             }
             problem = r.error
             if (!loading) status = ""
             if (!fatal) problemTimer.restart()
             return
         }
-        if (r.status === "launch") status = starting
+        if (r.status === "launch" && !restoring) status = starting
 
         if (r.status !== "page") return
         if (!ready) problem = ""
@@ -347,6 +400,7 @@ Rectangle {
         singlePage = !!r.reader
         if (!ready) timings.note("First browser frame received")
         if (r.image) display.source = r.image
+        restoring = false
         ready = true
         status = awaitingNavigation || r.loading ? loadingText : ""
         timings.page(r)
@@ -437,12 +491,19 @@ Rectangle {
     // The host window can dispatch shortcuts before ordinary key presses.
     // Claim only the keys handled by this focused browser.
     Keys.onShortcutOverride: event => {
-        if ((panels.visible && panels.navigationKey(event)) || menuShortcut(event) || pageNavigation(event) ||
+        if (recoveryKey(event) || (panels.visible && panels.navigationKey(event)) || menuShortcut(event) || pageNavigation(event) ||
             (editingAddress && suggestions.handles(event)) ||
             (event.key === Qt.Key_Escape && (panels.visible || loading || (ready && !fatal))))
             event.accepted = true
     }
     Keys.onPressed: event => {
+        if (fatal) {
+            if (recoveryKey(event)) {
+                event.accepted = true
+                if (!event.isAutoRepeat) restartBrowser(newTabOnly || event.key===Qt.Key_T)
+            }
+            return
+        }
         if (menuShortcut(event)) {
             event.accepted = true
             if (event.isAutoRepeat || panels.busy) return
@@ -536,7 +597,7 @@ Rectangle {
     Timer {
         running: !root.ready && !root.fatal
         interval: 65000
-        onTriggered: { root.problem = "Startup is taking longer than expected. Close and reopen Pallida to retry."; if (!root.loading) root.status = "" }
+        onTriggered: root.problem = "Startup is taking longer than expected."
     }
     Timer {
         id: resize
@@ -659,6 +720,7 @@ Rectangle {
                 sourceSize.height: 94 * root.u
             }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text:"Pallida"; font.family:"Noto Sans"; font.pixelSize:32*root.u; font.bold:true }
+            Text { visible:root.restoring; anchors.horizontalCenter:parent.horizontalCenter; text:"Reopening page…"; font.family:"Noto Sans"; font.pixelSize:18*root.u }
             Text { visible:root.ready; anchors.horizontalCenter:parent.horizontalCenter; text:"Tap the address bar to search or open a page."; font.family:"Noto Sans"; font.pixelSize:18*root.u }
         }
         PenInput {
@@ -783,16 +845,32 @@ Rectangle {
             visible: !!root.problem
             color: "#222222"
             width: Math.min(root.width-32*root.u, 520*root.u)
-            height: notice.implicitHeight + 32*root.u
+            height: notice.implicitHeight + (root.fatal ? 92 : 32)*root.u
             radius: 8*root.u
             Text {
-                id: notice; anchors.centerIn: parent
+                id: notice; anchors.horizontalCenter: parent.horizontalCenter; y:16*root.u
                 width: parent.width - 32 * root.u
                 color: "white"; font.family: "Noto Sans"; font.pixelSize: 18*root.u
                 wrapMode: Text.WordWrap; text: root.problem; textFormat: Text.PlainText
                 horizontalAlignment: Text.AlignHCenter
             }
-            PenInput { anchors.fill: parent; guard: root; onGesture: if (!root.fatal) root.problem="" }
+            PenInput { anchors.fill: parent; guard: root; enabled: !root.fatal; onGesture: root.problem="" }
+            Row {
+                visible: root.fatal
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 14*root.u
+                spacing: 14*root.u
+                Tool {
+                    label: "New Tab"; framed: true; width: 128*root.u
+                    visible: root.canResume || root.newTabOnly
+                    onTapped: root.restartBrowser(true)
+                }
+                Tool {
+                    label: "Retry"; framed: true; width: 128*root.u
+                    visible: !root.newTabOnly
+                    onTapped: root.restartBrowser(false)
+                }
+            }
         }
     }
     AddressSuggestions {

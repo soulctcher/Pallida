@@ -24,6 +24,10 @@ Tap a text field to type. Pallida leaves room for the reMarkable keyboard when i
 - [**Menu → Help → About Pallida**](images/about.png) shows the Pallida version, device, architecture, credits and links to the repository, releases and license. **Help → Pallida user guide** opens this guide on GitHub.
 - **Menu → Quit** or the toolbar **×** closes the browser. Allow a few seconds for profile shutdown before reopening. Log out of the site before lending the tablet to someone else.
 
+If the browser stops while Pallida is open, choose **Retry** or press **Enter** to reopen the last available secure page. Pallida keeps its address in memory for this session. Check your place before tapping again. The site controls how much progress it saves. Retry doesn’t repeat taps, submit forms or restore other tabs.
+
+Choose **New Tab** or press **Ctrl+T** to start fresh if the page keeps failing. Private pages and local files can’t be restored. If Pallida can’t recover an address, it offers a new tab instead.
+
 Pallida shows one tab at a time. The browser handles cookies, JavaScript, images and HTTPS. Pallida forwards input and shows compressed snapshots, so page changes can lag. Desktop file pickers, add-ons and permission dialogs are unavailable. Page alerts and confirmations are dismissed. WebGL, audio, camera and microphone access are disabled. Some sites require features this frontend does not provide.
 
 ## Site information and long presses
