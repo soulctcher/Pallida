@@ -199,7 +199,7 @@ Item {
             if (current instanceof TextInput) return
             if (shift && typeof current.moveTool === "function") current.moveTool(delta)
             else if (row[col+delta]) highlight(row[col+delta])
-            else if (delta < 0 && dropdown && mode !== "menu") back()
+            else if (delta < 0 && ((dropdown && mode !== "menu") || mode==="jpegQuality" || mode==="renderPercent")) back()
             else if (delta < 0 && mode === "settings" && !current.navCategory)
                 highlight(rows.find(r => r[0].navCategory && r[0].selected)?.[0] || rows[0][0])
             else if (delta > 0 && (current.submenu || current.navCategory) && !event.isAutoRepeat) {
@@ -292,7 +292,8 @@ Item {
         case "pickFolder":return "editor"
         case "destination":return chooseFrom==="prompt"?"downloads":chooseFrom||"settings"
         case "newDestination":return "destination"
-        case "engines":case "home":case "cookies":case "clear":case "jpegQuality":case "renderPercent":return "settings"
+        case "jpegQuality":case "renderPercent":return "menu"
+        case "engines":case "home":case "cookies":case "clear":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
         case "passwords":return settingsPasswords?"settings":""
         case "customize":return customizeParent
@@ -698,7 +699,7 @@ Item {
         property string tail
         signal clicked()
         width: panes.inner
-        height: (caption ? 64 : 49)*panes.u
+        height: (caption ? 64 : panes.mode==="menu" ? 42 : 49)*panes.u
         radius: 5*panes.u
         color: hit.pressed || menuCurrent ? "#dadad7" : "transparent"
         border.color: "#202020"
@@ -707,20 +708,21 @@ Item {
         Button {
             visible: !!entry.symbol; icon: entry.symbol; enabled:false; opacity:1
             anchors.verticalCenter: parent.verticalCenter
-            framed:false; width:38*panes.u
+            framed:false; width:38*panes.u;height:Math.min(entry.height,48*panes.u)
         }
         Column {
             anchors.verticalCenter: parent.verticalCenter
             // Long-press actions share one label column, including iconless rows.
             x: (panes.contextActions || entry.symbol || entry.mark ? 44 : 7)*panes.u
             width: entry.width - x - rightLabel.width - 12*panes.u
-            Caption { width:parent.width; text:entry.label; font.pixelSize:17*panes.u; maximumLineCount:1; wrapMode:Text.NoWrap }
+            Caption { width:parent.width; text:entry.label; font.pixelSize:(panes.mode==="menu"?16:17)*panes.u; maximumLineCount:1; wrapMode:Text.NoWrap }
             Caption { width:parent.width; visible:!!entry.caption; text:entry.caption; font.pixelSize:14*panes.u; color:"#484848"; maximumLineCount:1; wrapMode:Text.NoWrap }
         }
         Caption {
             id: rightLabel
             width: implicitWidth
             text: entry.tail; font.weight:Font.DemiBold
+            font.pixelSize:(panes.mode==="menu"?14:16)*panes.u
             anchors.right:parent.right; anchors.rightMargin:6*panes.u
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -733,7 +735,7 @@ Item {
         Column {
             Row {
                 Entry { width:panes.inner-67*panes.u;label:"New Tab";symbol:"new";onClicked:panes.shell.action("newTab") }
-                Button { title:"Tabs";icon:"tabs";width:67*panes.u;framed:false;onTapped:panes.open("tabs") }
+                Button { title:"Tabs";icon:"tabs";width:67*panes.u;height:42*panes.u;framed:false;onTapped:panes.open("tabs") }
             }
             Entry { label:"New Private Window"; symbol:"private"; onClicked:panes.shell.action("privateTab") }
             Rule {}
@@ -750,6 +752,16 @@ Item {
                 Button { label:panes.shell.zoom+"%";title:"Reset zoom";width:69*panes.u;framed:false;onTapped:panes.shell.changeZoom(0) }
                 Button { label:"+";title:"Zoom in";width:46*panes.u;enabled:panes.shell.zoom<300;onTapped:panes.shell.changeZoom(1) }
                 Button { icon:"full";title:"Full Screen";framed:false;onTapped:panes.shell.setReading(true) }
+            }
+            Entry {
+                label:"Image quality";symbol:"imageQuality";submenu:"jpegQuality"
+                tail:(panes.shell.options.jpegQuality?"":"Auto ")+panes.shell.jpegQuality+"%  ›"
+                onClicked:panes.open(submenu)
+            }
+            Entry {
+                label:"Render resolution";symbol:"resolution";submenu:"renderPercent"
+                tail:(panes.shell.fixedRender?"":"Auto ")+panes.shell.renderPercent+"%  ›"
+                onClicked:panes.open(submenu)
             }
             Entry {
                 visible: panes.shell.singlePage
@@ -1583,18 +1595,32 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
         Column {
             id:picker
             readonly property bool jpeg:panes.mode==="jpegQuality"
-            Heading {title:picker.jpeg?"JPEG quality":"Render size";backButton:true}
+            Heading {title:picker.jpeg?"Image quality":"Render resolution";backButton:true}
             Rule {}
             Caption {
                 topPadding:9*panes.u;bottomPadding:9*panes.u
-                text:picker.jpeg?"Automatic uses 93% quality at normal zoom or below and 100% when you zoom in. A fixed choice applies at every zoom level.":
-                     "Automatic keeps text at a comfortable size and sharpens the page in Full Screen. A fixed percentage sets the browser’s width and height in both views."
+                text:picker.jpeg?"JPEG quality affects the whole page, including text. Higher quality preserves more detail but sends a larger image.":
+                     "Higher resolutions fit more of the page on screen and make text smaller. Use Zoom to enlarge it."
             }
             Repeater {
                 model:picker.jpeg?panes.shell.jpegChoices:panes.shell.renderChoices
                 Entry {
                     required property int modelData
                     label:modelData?modelData+"%":"Automatic"
+                    caption:{
+                        if (picker.jpeg) {
+                            switch (modelData) {
+                            case 0:return "93% normally, 100% when zoomed in"
+                            case 50:return "Smallest image, softer text"
+                            case 75:return "Smaller image with moderate detail"
+                            case 93:return "High quality for everyday reading"
+                            case 100:return "Most detail for fine print and illustrations"
+                            }
+                        }
+                        if (!modelData) return "50% normally, 100% in Full Screen"
+                        const size = panes.shell.viewport(modelData / 100)
+                        return size.width+" × "+size.height+" pixels"
+                    }
                     tail:modelData===(panes.shell.options[panes.mode]||0)?"Selected":""
                     onClicked:panes.load(picker.jpeg?"setJPEGQuality":"setRenderPercent","",modelData)
                 }
@@ -1602,8 +1628,8 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             Rule {}
             Caption {
                 topPadding:9*panes.u
-                text:picker.jpeg?"Lower quality sends smaller page images and can blur fine detail. The page redraws without reloading.":
-                     "Higher percentages fit more of the page on screen and make text smaller. Use page zoom to enlarge text."
+                text:picker.jpeg?"A fixed quality applies at every zoom level.":
+                     "Automatic keeps the same text size in Full Screen. A fixed percentage sets the page width and height in both views."
             }
         }
     }
@@ -1633,12 +1659,12 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
             spacing:10*panes.u
             Heading {title:"Page display"}
             Rule {}
-            Caption {text:"JPEG quality";font.weight:Font.DemiBold}
+            Caption {text:"Image quality";font.weight:Font.DemiBold}
             DisplayChoices {
                 name:"JPEG";levels:panes.shell.jpegChoices;current:panes.shell.options.jpegQuality||0
                 onPicked:value=>panes.load("setJPEGQuality","",value)
             }
-            Caption {text:"Render size";font.weight:Font.DemiBold}
+            Caption {text:"Render resolution";font.weight:Font.DemiBold}
             DisplayChoices {
                 name:"Size";levels:panes.shell.renderChoices;current:panes.shell.options.renderPercent||0
                 onPicked:value=>panes.load("setRenderPercent","",value)

@@ -157,7 +157,7 @@ Rectangle {
     Rectangle {width:parent.width;height:Math.max(1,bar.u);color:"#666660"}
     component Value:Text {
         font.family:"Noto Sans"
-        font.pixelSize:bar.enabledLog?(bar.result?.total>=100000?12.5:14)*bar.unit:15*bar.u
+        font.pixelSize:bar.showPercentages||bar.showTimes?(bar.result?.total>=100000?12.5:14)*bar.unit:15*bar.u
         font.weight:Font.Medium
         color:"#242420"
         textFormat:Text.PlainText
@@ -172,7 +172,7 @@ Rectangle {
     Value {
         objectName:"pageActivity"
         x:12*bar.unit
-        width:Math.max(0,(bar.enabledLog?metrics.x:bar.width)-x-8*bar.unit)
+        width:Math.max(0,metrics.x-x-8*bar.unit)
         elide:Text.ElideRight
         text:bar.shell.fatal?"Stopped":bar.shell.pageBusy?bar.shell.navigationText:
              !bar.shell.ready?"Starting…":bar.shell.privateMode?"Private Browsing":
@@ -180,12 +180,14 @@ Rectangle {
     }
     readonly property bool showTimes: enabledLog && !shell.privateMode && !shell.pageBusy &&
         (!!shell.options.showLoad || !!shell.options.showRender || !!shell.options.showTotal)
+    readonly property bool showPercentages: enabledLog &&
+        (!!shell.options.showQuality || !!shell.options.showResolution || !!shell.options.showZoom)
     Rectangle {
         id:metrics
         objectName:"displayPercentages"
-        visible:bar.enabledLog
+        visible:bar.showPercentages
         enabled:bar.shell.ready && !bar.shell.fatal && !bar.shell.panel
-        width:summary.width+26*bar.unit
+        width:visible ? summary.width+26*bar.unit : 0
         height:parent.height
         anchors.right:bar.showTimes?values.left:parent.right
         color:hit.pressed?"#dadad6":"transparent"
@@ -194,20 +196,21 @@ Rectangle {
             id:summary
             height:parent.height;anchors.horizontalCenter:parent.horizontalCenter
             spacing:13*bar.unit
-            Value { objectName:"jpegPercent";text:"JPG "+bar.shell.jpegQuality+"%" }
+            Value { objectName:"jpegPercent";visible:!!bar.shell.options.showQuality;text:"JPG "+bar.shell.jpegQuality+"%" }
             Value {
                 objectName:"renderPercent"
+                visible:!!bar.shell.options.showResolution
                 // Use the decoded frame. At fractional zoom the browser
                 // can round dimensions differently from the requested size.
                 readonly property size pixels:bar.pageImage.sourceSize
                 text:"Render "+bar.shell.renderPercent+"%"+(bar.pageImage.status===Image.Ready &&
                      pixels.width>0 && pixels.height>0 ? " ("+pixels.width+"×"+pixels.height+")" : "")
             }
-            Value { objectName:"zoomPercent";text:"Zoom "+bar.shell.zoom+"%" }
+            Value { objectName:"zoomPercent";visible:!!bar.shell.options.showZoom;text:"Zoom "+bar.shell.zoom+"%" }
         }
-        Divider { objectName:"timingDivider";visible:bar.showTimes;anchors.right:parent.right }
         PenInput {id:hit;guard:bar.shell;anchors.fill:parent;onGesture:bar.shell.showDisplayMenu()}
     }
+    Divider { objectName:"timingDivider";visible:bar.showTimes;anchors.right:values.left }
     Row {
         id:values
         height:parent.height

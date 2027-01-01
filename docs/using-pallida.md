@@ -9,7 +9,7 @@ Open **Pallida** in AppLoad. A fresh installation opens a local New Tab. Wait un
 Tap a text field to type. Pallida leaves room for the reMarkable keyboard when it appears. If the tablet keyboard is absent, Pallida shows its own keys. **Shift** changes one letter, **#+=** opens symbols and **Tab** moves between fields. The toolbar keyboard icon toggles the keys manually.
 
 - The toolbar has Back, Forward, Reload, Home, the address field, a bookmark star, the keyboard, the three-line application menu and Close. Tap the address or press **Ctrl+L** to enter an HTTPS URL or a search. The displayed address omits queries and fragments.
-- On the **Type Folio**, press **Ctrl+M** while viewing a page to open or close the menu. Use **Up** and **Down** to move between rows and **Left** and **Right** to move along a row. **Enter** chooses the highlighted item. **Right** also opens More Tools or Help. **Left** returns to the main menu from either submenu.
+- On the **Type Folio**, press **Ctrl+M** while viewing a page to open or close the menu. Use **Up** and **Down** to move between rows and **Left** and **Right** to move along a row. **Enter** chooses the highlighted item. **Right** also opens Image quality, Render resolution, More Tools or Help. **Left** returns to the main menu.
 - In Settings and dialogs, follow the dark outline. **Tab** moves to the next field or button and **Shift+Tab** moves back. In text fields, **Left** and **Right** move the cursor. **Up** and **Down** leave the field. On a bookmark, folder, history entry or tab, **Shift+Enter** opens the same actions as a long press.
 - **Esc** dismisses the current Pallida dialog or returns to its parent. In the address bar, it dismisses suggestions first. Press it again to cancel editing. In Full Screen, it restores the toolbar once loading finishes.
 - When you follow a link or tap a clickable cover, the address bar darkens. **Opening link…** confirms the tap. Some sites load the next view inside the current page, so you may see **Loading page…** and **Stop** before the address changes.
@@ -68,11 +68,19 @@ With the Type Folio, use the arrows to highlight a tool. Press **Enter** to add 
 
 Turn on **Settings → Appearance → Bookmarks Toolbar** or press **Ctrl+Shift+B** to show quick links below the address field. The first four bookmarks or folders in the library are visible. The book icon opens the full list.
 
+## Image quality and render resolution
+
+Open the main menu and look just below **Zoom**. Both settings start on **Automatic**. The menu shows the percentage in use. Your choices apply immediately and stay in effect when you reopen Pallida.
+
+- **Image quality** controls JPEG compression for the whole page, including text. **Automatic** uses 93% at normal zoom or below and 100% when you zoom in. Pick 50%, 75%, 93% or 100% to keep one quality at every zoom level. Lower values produce smaller images. Try 100% for fine print and illustrations.
+- **Render resolution** sets how much of the page fits on screen. Choose 33%, 50%, 75% or 100% of the available width and height. Each choice lists its pixel dimensions. At 100%, the site gets twice the width and height it gets at 50%. You see more content, text gets smaller and some sites switch to a wider layout. Use **Zoom** to enlarge text.
+- **Automatic** resolution keeps the layout at a comfortable size and draws at 50% with the toolbar visible or 100% in Full Screen. A fixed choice changes the layout in both views.
+
 ## Status bar and developer options
 
-Turn on **Settings → Appearance → Status Bar** to see page activity at the bottom of the screen. The bar starts off and hides while typing or using Full Screen. By default it shows no times.
+Turn on **Settings → Appearance → Status Bar** to see page activity at the bottom of the screen. The bar starts off and hides while typing or using Full Screen. By default it shows only page activity.
 
-Tap the fox ten times in **About Pallida** to enable developer mode. Open **Settings → Developer Options** at the bottom of the sidebar and turn on the timers you want to see. All three start off. The switches affect the status bar only. Developer mode records measurements even with the bar hidden.
+Tap the fox ten times in **About Pallida** to enable developer mode. Open **Settings → Developer Options** at the bottom of the sidebar and choose which timers and percentages to show. All six switches start off. The switches affect the status bar only. Developer mode records measurements even with the bar hidden.
 
 - **Load** runs from the first request to the last observed response for the page or new view. A tilde (~) means the browser's load signal supplied the end time. Background traffic, streaming data and content loaded later may fall outside this measurement.
 - **Render** runs from the first paint the browser reports to the last changed frame Pallida submits for display. It includes text, layout, images and the frontend. For a new view within a page, Pallida estimates the start from the first animation frame after the link changes the content. A dash means the start was unavailable.
@@ -80,21 +88,14 @@ Tap the fox ten times in **About Pallida** to enable developer mode. Open **Sett
 
 Pallida usually spaces captures at least 350 ms apart, measured from the end of one capture to the start of the next. The browser continues working during that gap. A capture with no visual change does not move the end time. After loading, Pallida waits for 900 ms without a changed frame, up to three seconds or until you interact. This waiting time is excluded. Qt reports when it queues the frame for display. The tablet does not report when the ink finishes refreshing. An asterisk (*) means only the time until the image was ready was available.
 
-With developer mode and the status bar enabled, tap **JPG**, **Render** or **Zoom** to open **Page display**. Choose a value to redraw the current page without reloading. The bar shows the percentages in use, including the values chosen automatically.
-
-- **JPEG quality** controls compression of the whole page, including text. **Auto** uses 93% quality at 100% zoom or below and 100% quality when zoomed in. Fixed choices are 50%, 75%, 93% and 100%. Even 100% JPEG can lose some detail.
-- **Render size** sets how much space a site has to lay out the page. Choose 33%, 50%, 75% or 100% of the available width and height. At 100%, the site gets twice the width and height it gets at 50%. You can see more of the page, text gets smaller and some sites switch to a wider layout. The numbers in parentheses beside Render show the actual image width and height in pixels.
-- **Auto** keeps the default text size. It draws at 50% resolution with the toolbar visible and 100% in Full Screen. Choose a fixed percentage to change the layout in both views.
-- **Page zoom** changes the size of text and images on the site. Tap 100% to reset it.
-
-You can also change JPEG quality and render size under **Settings → Developer Options**.
+Turn on **Image quality**, **Render resolution** or **Page zoom** independently to see **JPG**, **Render** or **Zoom** in the status bar. Render also shows the actual image dimensions in pixels. Tap any displayed percentage to open **Page display** and adjust all three values without reloading the page.
 
 Open either log from **Developer Options**.
 
 - **Page timings** (`about:timings`) keeps the 40 most recent completed measurements on this device, newest first. **JPEG**, **Size** and **Zoom** show the settings used for each page. **Capture** is the time spent obtaining the JPEG from the browser. To compare settings, change one at a time and reload the same page several times.
 - **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
 
-The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs, turn all three timers off and restore **Automatic** JPEG quality and render size.
+The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs and hide the timers and percentages. Your image quality and resolution choices stay in effect.
 
 ## Tabs, private browsing and history
 
@@ -113,11 +114,11 @@ The shortcut appears when the link address or suggested filename ends in `.pdf` 
 
 ## Save as PDF
 
-Pallida uses the tablet’s document service to add PDFs to My files. If **Save as PDF** says this is unavailable, check that XOVI’s QMLDiff table matches your firmware and reopen Pallida. You can still hold a PDF link and choose **Save Link As…** to keep it in Downloads. If only folder creation fails, choose an existing folder or the top level of My files.
-
 Choose **Menu → Save as PDF** or press **Ctrl+P**. **Visible area** saves the current page image at the current scroll position on one sheet, excluding the toolbar. Full Screen gives a higher resolution image. **Whole page** uses the site’s print layout and paginates the document. Websites can change or hide content when printed. Content that a site has not loaded yet may be absent.
 
 Choose **Settings → Downloads → Save as PDF** or tap **Save to** in the print dialog to pick a destination. On the first save to the default location, Pallida asks the tablet to create **Pallida PDFs** at the top level of My files. You can also select My files itself or an existing folder. If the destination is removed, choose another one. PDFs appear as reMarkable documents and can sync with your account. This also applies to PDFs saved during private browsing. Wait for confirmation before quitting. The transfer limit is 64 MiB.
+
+Pallida uses the tablet’s document service to add PDFs to My files. If **Save as PDF** says this is unavailable, check that XOVI’s QMLDiff table matches your firmware and reopen Pallida. You can still hold a PDF link and choose **Save Link As…** to keep it in Downloads. If only folder creation fails, choose an existing folder or the top level of My files.
 
 ## Downloads
 

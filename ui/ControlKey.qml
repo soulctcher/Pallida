@@ -117,6 +117,17 @@ Rectangle {
                 break
             case "full":
                 line([4,11,4,4,11,4]); line([17,4,24,4,24,11]); line([24,17,24,24,17,24]); line([11,24,4,24,4,17]); break
+            case "imageQuality":
+                p.strokeRect(3,5,22,18)
+                p.beginPath(); p.arc(10,11,2,0,2*Math.PI); p.stroke()
+                line([3,20,9,16,13,19,19,12,25,18]); break
+            case "resolution":
+                p.strokeRect(4,4,20,20)
+                for (let i=1;i<=2;i++) {
+                    const t = 4 + i*20/3
+                    line([4,t,24,t]); line([t,4,t,24])
+                }
+                break
             case "key":
                 p.beginPath(); p.arc(9,10,6.5,0,Math.PI*2); p.stroke()
                 line([14,15,24,25,26,23,24,21,26,19,23,16,21,18,16,13]); break

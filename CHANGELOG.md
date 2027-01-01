@@ -6,13 +6,13 @@
 - On image-heavy pages, Pallida now asks the browser to release unused memory before capturing another frame. A delayed response can arrive without forcing a browser restart.
 - If the browser stops, choose **Retry** to reopen the last available secure page or **New Tab** to start fresh. Private pages stay out of recovery. Pallida also frees unused page images sooner.
 - Pinch or spread two fingers to zoom. Horizontal swipes pan wide pages and scrollable sections. They no longer send arrow keys.
-- In developer mode, the status bar shows the frame dimensions beside Render. Tap the percentages to change JPEG quality, viewport size or page zoom. A larger fixed viewport fits more of the page on screen.
+- Choose **Image quality** and **Render resolution** just below **Zoom** in the main menu. Select **Automatic** or a fixed percentage. The resolution choices include pixel dimensions.
 - Total now includes late page data and early painting, counting the overlap once. Existing page timing entries also show the corrected totals.
 - Links and controls near the bottom of the page now respond to taps, including in Full Screen and after changing zoom.
-- Zooming in keeps the full frame resolution and automatically raises JPEG quality from 93% to 100%. In **Developer Options**, choose a fixed quality and compare it in **Page timings**.
+- Automatic image quality increases from 93% to 100% when you zoom in.
 - Hold a PDF link and choose **Save PDF to My files…**. Confirm the folder to save the original document without opening the viewer or keeping a copy in Downloads.
 - Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page activity. Full Screen keeps the entire display for the page.
-- Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Enable Load, Render and Total individually or review local page timings and session events. All three timers start off.
+- Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Show image quality, resolution, zoom and the three timers independently in the status bar. All six start off. Tap a visible percentage to adjust the page display.
 
 ## 0.7.1
 

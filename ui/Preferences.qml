@@ -34,8 +34,9 @@ Rectangle {
         ["Page load time","history","First request to last page data","showLoad"],
         ["Render time","full","First paint to final frame submission","showRender"],
         ["Total time","history","Load and render, counting overlap once","showTotal"],
-        ["JPEG quality","options","Compression of page images","jpegQuality"],
-        ["Render size","full","Browser viewport size","renderPercent"],
+        ["Image quality","imageQuality","Show JPG quality in the status bar","showQuality"],
+        ["Render resolution","resolution","Show percentage and pixel dimensions","showResolution"],
+        ["Page zoom","find","Show zoom in the status bar","showZoom"],
         ["Page timings","statusBar","Last 40 regular loads on this device","timings"],
         ["Session log","book","Browser events since launch","events"]
     ] : []
@@ -68,11 +69,7 @@ Rectangle {
         if(action==="customize")panes.customize("settings")
         else if(action==="bar")panes.load("setBar",shell.options.bar?"off":"on")
         else if(action==="statusBar")panes.toggleDisplay(action)
-        else if(["showLoad","showRender","showTotal"].includes(action))select("developer")
-        else if((action==="jpegQuality" || action==="renderPercent") && shell.options.developer){
-            panes.section="developer"
-            panes.open(action)
-        }
+        else if(action.startsWith("show"))select("developer")
         else if(action==="timings"||action==="events")panes.openLog(action)
         else if(action==="folders")panes.load("folders")
         else if(action==="cookies"||action==="clear"){panes.section="privacy";panes.clearParent="settings";panes.open(action)}
@@ -212,6 +209,7 @@ Rectangle {
             visible:!prefs.query && prefs.section==="developer" && !!prefs.shell.options.developer
             width:parent.width
             Option {
+                height:44*prefs.u
                 label:"Status Bar";symbol:"statusBar";value:prefs.shell.options.statusBar?"On":"Off"
                 onClicked:prefs.invoke("statusBar")
             }
@@ -221,20 +219,16 @@ Rectangle {
                     required property var modelData
                     readonly property string op:modelData[3]
                     readonly property bool toggle:op.startsWith("show")
-                    readonly property bool quality:op==="jpegQuality" || op==="renderPercent"
-                    readonly property string submenu:quality?op:""
-                    height:49*prefs.u
+                    height:44*prefs.u
                     label:modelData[0];symbol:modelData[1]
-                    caption:op==="renderPercent"?(prefs.shell.options[op]?"Fixed in both views":"50% normally, 100% in Full Screen"):
-                            op==="jpegQuality"?(prefs.shell.options[op]?"Fixed at every zoom level":"93% normally, 100% zoomed in"):modelData[2]
-                    value:toggle?(prefs.shell.options[op]?"On":"Off"):quality?
-                        (prefs.shell.options[op]?prefs.shell.options[op]+"%":"Auto")+"  ›":"›"
+                    caption:modelData[2]
+                    value:toggle?(prefs.shell.options[op]?"On":"Off"):"›"
                     onClicked:if(toggle)prefs.panes.toggleDisplay(op);else prefs.invoke(op)
                 }
             }
             Label {
                 width:prefs.inner;wrapMode:Text.Wrap;topPadding:10*prefs.u;font.pixelSize:14*prefs.u
-                text:"Logs omit addresses and private tabs. Turning off developer mode clears logs and resets these options."
+                text:"Logs omit addresses and private tabs."
             }
         }
         Column {

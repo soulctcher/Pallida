@@ -27,6 +27,9 @@ type preferences struct {
 	ShowLoad         bool   `json:"showLoad"`
 	ShowRender       bool   `json:"showRender"`
 	ShowTotal        bool   `json:"showTotal"`
+	ShowQuality      bool   `json:"showQuality"`
+	ShowResolution   bool   `json:"showResolution"`
+	ShowZoom         bool   `json:"showZoom"`
 	JPEGQuality      int    `json:"jpegQuality"`
 	RenderPercent    int    `json:"renderPercent"`
 	Folder           string `json:"folder"`
@@ -128,10 +131,13 @@ func loadPreferences(dir, home string) preferences {
 	if !validLayout(pref.Layout) {
 		pref.Layout = defaultLayout
 	}
-	if !pref.Developer || !validJPEGQuality(pref.JPEGQuality) {
+	if !pref.Developer {
+		pref.ShowQuality, pref.ShowResolution, pref.ShowZoom = false, false, false
+	}
+	if !validJPEGQuality(pref.JPEGQuality) {
 		pref.JPEGQuality = 0
 	}
-	if !pref.Developer || !validRenderPercent(pref.RenderPercent) {
+	if !validRenderPercent(pref.RenderPercent) {
 		pref.RenderPercent = 0
 	}
 	if engines[pref.Search] == "" {
@@ -174,13 +180,13 @@ func (p *preferences) save(dir string, cmd command) update {
 	} else {
 		switch cmd.Op {
 		case "setRenderPercent":
-			if !next.Developer || !validRenderPercent(cmd.Delta) {
-				return update{Error: "Choose a render size in Developer Options."}
+			if !validRenderPercent(cmd.Delta) {
+				return update{Error: "Choose a listed render resolution."}
 			}
 			next.RenderPercent = cmd.Delta
 		case "setJPEGQuality":
-			if !next.Developer || !validJPEGQuality(cmd.Delta) {
-				return update{Error: "Choose a JPEG quality in Developer Options."}
+			if !validJPEGQuality(cmd.Delta) {
+				return update{Error: "Choose a listed image quality."}
 			}
 			next.JPEGQuality = cmd.Delta
 		case "setDisplay":
@@ -195,9 +201,14 @@ func (p *preferences) save(dir string, cmd command) update {
 				next.Developer = on
 				if !on {
 					next.ShowLoad, next.ShowRender, next.ShowTotal = false, false, false
-					next.JPEGQuality = 0
-					next.RenderPercent = 0
+					next.ShowQuality, next.ShowResolution, next.ShowZoom = false, false, false
 				}
+			case next.Developer && cmd.Fields.Name == "showQuality":
+				next.ShowQuality = on
+			case next.Developer && cmd.Fields.Name == "showResolution":
+				next.ShowResolution = on
+			case next.Developer && cmd.Fields.Name == "showZoom":
+				next.ShowZoom = on
 			case next.Developer && cmd.Fields.Name == "showLoad":
 				next.ShowLoad = on
 			case next.Developer && cmd.Fields.Name == "showRender":

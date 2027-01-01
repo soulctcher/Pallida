@@ -302,9 +302,9 @@ func runEngine(parent context.Context, home string) {
 		return
 	}
 	b.interrupt = interrupt
+	b.jpegQuality = first.JPEGQuality
 	if first.Developer {
 		b.measureSince = time.Now().UnixMilli()
-		b.jpegQuality = first.JPEGQuality
 	}
 	b.onLink = func(opening bool) {
 		if opening {
