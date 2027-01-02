@@ -16,7 +16,6 @@ Item {
     signal cancelled()
     onEnabledChanged: if (!enabled) { finger.held = false; marker.held = false }
     component Contact: TapHandler {
-        id: contact
         required property bool pen
         property bool held: false
         property point start
