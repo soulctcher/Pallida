@@ -422,6 +422,7 @@ Rectangle {
             if (r.status==="setBar") refreshBookmarks()
             if (r.status==="setJPEGQuality" || r.status==="setRenderPercent") timings.result=null
             if (r.status==="options") {
+                panels.appVersion = r.appVersion || ""
                 panels.importUnavailable = !!r.importUnavailable
                 return
             }

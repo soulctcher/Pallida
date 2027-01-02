@@ -1,6 +1,6 @@
 # Pallida changes
 
-## 0.8.0
+## 0.8.0-beta.1
 
 ### New features
 

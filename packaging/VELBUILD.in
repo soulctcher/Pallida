@@ -1,6 +1,6 @@
 maintainer="Erik Winblad <25140139+soulctcher@users.noreply.github.com>"
 pkgname=pallida
-pkgver=@VERSION@
+pkgver=@PKGVER@
 pkgrel=0
 upstream_author="soulctcher"
 category="apps"
@@ -9,8 +9,8 @@ url="https://github.com/$upstream_author/Pallida"
 arch="aarch64"
 license="MPL-2.0 AND LicenseRef-Pallida-Bundled-Components"
 depends="appload !rm1 !rm2 !rmppm !rmppmove !rmppure remarkable-os>=3.29.1.0 remarkable-os<3.30"
-readmeurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v$pkgver/docs/catalog.md"
-changelogurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v$pkgver/CHANGELOG.md"
+readmeurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v@VERSION@/docs/catalog.md"
+changelogurl="https://raw.githubusercontent.com/$upstream_author/Pallida/v@VERSION@/CHANGELOG.md"
 builddir="$srcdir/Pallida-@REVISION@"
 source="
 @INPUTS@
@@ -26,7 +26,7 @@ build() {
 		name="${name#*-}"
 		cp "$input" "build/cache/${name%.input}"
 	done
-	python3 scripts/offline.py "$pkgver" "@ENGINE@" "@SNAPSHOT@"
+	python3 scripts/offline.py "@VERSION@" "@ENGINE@" "@SNAPSHOT@"
 }
 
 package() {

@@ -2,7 +2,10 @@
 <h1 align="center">Pallida</h1>
 <p align="center">Read the web on your reMarkable Paper Pro and save pages to My files.</p>
 <p align="center">
-  <a href="https://github.com/soulctcher/Pallida/releases/latest/download/Pallida-AppLoad.zip"><strong>Download Pallida-AppLoad.zip</strong></a> ·
+  <a href="https://github.com/soulctcher/Pallida/releases/download/v0.8.0-beta.1/Pallida-AppLoad.zip"><strong>Download v0.8.0-beta.1 (ZIP)</strong></a> ·
+  <a href="https://github.com/soulctcher/Pallida/releases/latest">Stable&nbsp;release</a>
+</p>
+<p align="center">
   <a href="docs/install.md">Install or upgrade</a> ·
   <a href="docs/using-pallida.md">User guide</a> ·
   <a href="docs/install.md#troubleshooting">Troubleshooting</a> ·
@@ -16,7 +19,7 @@
 
 <p align="center"><em>Pallida in the AppLoad emulator, reading Beatrix Potter’s <a href="https://www.gutenberg.org/ebooks/19805">The Tale of Mr. Tod</a>.</em></p>
 
-Sign in to a site, read an illustrated book in full screen, then save a page as a PDF to mark up later. Everything runs on the tablet. After setup, you can leave your computer behind.
+This beta introduces **Paper** mode, which draws text and images separately. Pinch to zoom, swipe across wide pages, and save selectable text to a PDF on supported pages.
 
 ## Get started
 
@@ -24,7 +27,9 @@ Pallida has been confirmed to run on the reMarkable Paper Pro with firmware **3.
 
 > **Back up your tablet first.** Enabling [Developer Mode](https://developer.remarkable.com/documentation/developer-mode) performs a factory reset. If it’s already enabled, leave it on.
 
-With XOVI and AppLoad installed, [download **Pallida-AppLoad.zip**](https://github.com/soulctcher/Pallida/releases/latest/download/Pallida-AppLoad.zip). This one ZIP works for both fresh installations and [upgrades](docs/install.md#updates-and-backups).
+**Already using Pallida?** The beta replaces your installed app and uses the same profile. [Back up the app and your data](docs/install.md#updates-and-backups) so you can [restore your previous version](docs/install.md#disable-or-roll-back).
+
+With [XOVI](https://github.com/asivery/xovi) and [AppLoad](https://github.com/asivery/rm-appload) installed, download the [beta ZIP](https://github.com/soulctcher/Pallida/releases/download/v0.8.0-beta.1/Pallida-AppLoad.zip). It contains everything Pallida needs.
 
 1. [Extract the ZIP on the tablet](docs/install.md#place-the-appload-folder) to preserve Linux permissions and symbolic links. Place the whole `Pallida/` folder in `~/xovi/exthome/appload/`.
 2. Reload apps in AppLoad and open **Pallida**. A fresh installation opens a local New Tab. Wait for the toolbar to become active.

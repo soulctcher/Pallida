@@ -243,6 +243,8 @@ Item {
                                          (dropdown ? 776 : mode==="bookmarks" ? 693 : mode==="editor" && edit.kind==="login" ? 455 : 620))
     readonly property real inner: sheet.width - 32*u
     readonly property string project: "https://github.com/soulctcher/Pallida"
+    property string appVersion: ""
+    readonly property string guideUrl: project+"/blob/"+(appVersion ? "v"+appVersion : "main")+"/docs/using-pallida.md"
     property var listing: ({items: [], page:0, total:0})
     property var logins: ({items: [], page:0, count:0})
     property var settings: ({})
@@ -813,7 +815,7 @@ Item {
             Heading { title:"Help"; backButton:true }
             Rule {}
             Entry { label:"About Pallida"; onClicked: panes.load("info") }
-            Entry { label:"Pallida user guide"; tail:"↗"; onClicked: panes.shell.action("go",panes.project+"/blob/main/docs/using-pallida.md") }
+            Entry { label:"Pallida user guide"; tail:"↗"; onClicked: panes.shell.action("go",panes.guideUrl) }
         }
     }
     Component {

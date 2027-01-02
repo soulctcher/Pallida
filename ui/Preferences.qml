@@ -67,7 +67,7 @@ Rectangle {
         panes.focusField=null
         shell.forceActiveFocus()
         if(name==="about"){panes.load("info");return}
-        if(name==="guide"){shell.action("go",panes.project+"/blob/main/docs/using-pallida.md");return}
+        if(name==="guide"){shell.action("go",panes.guideUrl);return}
         if(name==="home"){panes.open("home");return}
         panes.section=name
         if (panes.keyboardMode) focusOption()

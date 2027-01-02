@@ -1,6 +1,6 @@
 Read the web on the original reMarkable Paper Pro. Save a page to **My files** to mark it up with your Marker.
 
-[Install or upgrade from the AppLoad ZIP](https://github.com/soulctcher/Pallida/blob/main/docs/install.md)
+[Install or upgrade from the AppLoad ZIP](https://github.com/soulctcher/Pallida/blob/v0.8.0-beta.1/docs/install.md)
 
 ## Open your first page
 
@@ -16,7 +16,7 @@ Choose **Menu → Save as PDF**. For selectable text, choose **Visible area with
 
 Pallida is silent and reduces animation. Sites that require WebGL, desktop file pickers or permission prompts may fail. Anyone with access to the browser can use saved logins.
 
-[User guide](https://github.com/soulctcher/Pallida/blob/main/docs/using-pallida.md) · [Project and source](https://github.com/soulctcher/Pallida)
+[User guide](https://github.com/soulctcher/Pallida/blob/v0.8.0-beta.1/docs/using-pallida.md) · [Project and source](https://github.com/soulctcher/Pallida/tree/v0.8.0-beta.1)
 
 ## About Pallida
 

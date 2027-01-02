@@ -12,7 +12,7 @@ on:
     branches: [main]
 
 concurrency:
-  group: pallida-release
+  group: pallida-release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -20,6 +20,9 @@ permissions:
 
 jobs:
   check:
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -29,16 +32,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Compare Mozilla stable with existing candidates
+      - name: Check the release branch and compare stable engine versions
         id: feed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          app=$(PYTHONPATH=scripts python3 -c 'from package import app_version; print(app_version())')
+          expected=refs/heads/main
+          if [[ "$app" == *-beta.* ]]; then
+            expected="refs/heads/release/${app%-beta.*}"
+          fi
+          if [[ "$GITHUB_REF" != "$expected" ]]; then
+            echo "::error::Pallida $app must be built from $expected."
+            exit 1
+          fi
           version=$(python3 scripts/runtime.py --latest)
           [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            latest=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')
+            latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
             if [[ "$latest" == v[0-9]* || "$latest" == pallida-* ]]; then
               current=$(gh release view "$latest" --json body --jq .body | sed -nE 's/^<!-- pallida-engine=([0-9.]+) -->.*/\1/p')
               if [[ "$current" == "$version" ]]; then
@@ -51,7 +63,7 @@ jobs:
 
   candidate:
     needs: check
-    if: needs.check.outputs.build == 'yes' && github.ref == 'refs/heads/main'
+    if: needs.check.outputs.build == 'yes'
     permissions:
       contents: write
     runs-on: ubuntu-24.04-arm
@@ -99,6 +111,16 @@ jobs:
             dist/sources.json
             dist/RESOURCE-AUDIT.md
             dist/RELEASE-SHA256SUMS
+      - name: Keep the manual build for testing before publication
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pallida-AppLoad-${{ github.run_attempt }}
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist/Pallida-AppLoad.zip
+            dist/RELEASE.md
       # A push or scheduled build cannot publish a release.
       - name: Create a Pallida prerelease
         if: github.event_name == 'workflow_dispatch' && inputs.publish == true
@@ -111,7 +133,7 @@ jobs:
             echo "Tag $tag exists. Bump the Pallida version before releasing another build." >&2
             exit 1
           fi
-          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Pallida $app for the reMarkable Paper Pro" \
             --notes-file dist/RELEASE.md \
             dist/Pallida-AppLoad.zip

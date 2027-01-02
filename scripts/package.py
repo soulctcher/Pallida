@@ -130,6 +130,20 @@ def appload_zip():
     pending.replace(APP_ZIP)
 
 
+def app_version():
+    match = re.search(
+        r'^const appVersion = "([^"]+)"$',
+        (ROOT / "backend/native.go").read_text(),
+        re.M,
+    )
+    number = r"(?:0|[1-9][0-9]*)"
+    if not match or not re.fullmatch(
+        rf"{number}\.{number}\.{number}(?:-beta\.[1-9][0-9]*)?", match[1]
+    ):
+        raise ValueError("Expected a Pallida version like X.Y.Z or X.Y.Z-beta.N")
+    return match[1]
+
+
 def release_notes(version):
     changelog = (ROOT / "CHANGELOG.md").read_text()
     sections = re.split(r"^## (.+)$", changelog, flags=re.M)
@@ -140,8 +154,19 @@ def release_notes(version):
     ):
         raise ValueError(f"Expected a single leading changelog entry for {version}")
     template = (ROOT / "packaging/release.md").read_text()
-    return template.replace("@TAG@", f"v{version}").replace(
-        "@CHANGES@", sections[2].strip()
+    beta = ""
+    if "-beta." in version:
+        beta = (
+            f"**Pallida {version} is a test build.** It replaces the installed app "
+            "and uses the same profile. Keep a backup of both so you can "
+            "[go back to your previous version](https://github.com/soulctcher/Pallida/"
+            "blob/@TAG@/docs/install.md#disable-or-roll-back). "
+            "[Get the stable release](https://github.com/soulctcher/Pallida/releases/latest).\n\n"
+        )
+    return (
+        template.replace("@BETA@", beta)
+        .replace("@TAG@", f"v{version}")
+        .replace("@CHANGES@", sections[2].strip())
     )
 
 
@@ -156,11 +181,7 @@ def app_notices(metadata):
 
 def main():
     DIST.mkdir(exist_ok=True)
-    version = re.search(
-        r'^const appVersion = "([0-9]+\.[0-9]+\.[0-9]+)"$',
-        (ROOT / "backend/native.go").read_text(),
-        re.M,
-    )[1]
+    version = app_version()
     notes = release_notes(version)
     metadata = json.loads((RUNTIME / "versions.json").read_text())
     notes = notes.replace("@ENGINE@", metadata["engine"])

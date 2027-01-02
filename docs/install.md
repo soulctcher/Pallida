@@ -11,14 +11,16 @@
 
 ## Download the app
 
-[Download Pallida-AppLoad.zip](https://github.com/soulctcher/Pallida/releases/latest/download/Pallida-AppLoad.zip) for both new installations and upgrades. This is the only file you need. GitHub’s automatic source code archives are for developers. Compare the ZIP’s SHA-256 checksum with the one in the matching [release notes](https://github.com/soulctcher/Pallida/releases). Stop if they differ.
+[Download Pallida v0.8.0-beta.1](https://github.com/soulctcher/Pallida/releases/download/v0.8.0-beta.1/Pallida-AppLoad.zip) for testing, or choose the [latest stable release](https://github.com/soulctcher/Pallida/releases/latest) for everyday use. Both use the filename `Pallida-AppLoad.zip`. Compare its SHA-256 checksum with the one in the matching [beta release notes](https://github.com/soulctcher/Pallida/releases/tag/v0.8.0-beta.1) before installing the beta. Stop if they differ.
+
+**The beta uses the same app folder and profile as the stable version.** Keep the previous app and a matching copy of your data until you finish testing. The SSH steps below make that backup for you when upgrading.
 
 ## Place the AppLoad folder
 
 1. Quit Pallida if it’s running. For an [upgrade](#updates-and-backups), back up your data first.
 2. Transfer the intact ZIP to the tablet’s home directory with SFTP. Extract it on the tablet to keep file permissions and symbolic links intact.
 3. Place the complete `Pallida/` folder in `~/xovi/exthome/appload/`. The manifest belongs at `~/xovi/exthome/appload/Pallida/manifest.json`. Never merge folders or extract over a running app.
-4. Reload apps in AppLoad. Open **Pallida**, visit [Example Domain](https://example.org/) and check **Menu → Help → About Pallida**. After confirming the installation, you can delete the ZIP.
+4. Reload apps in AppLoad. Open **Pallida**, visit [Example Domain](https://example.org/) and check **Menu → Help → About Pallida**. For this beta, look for **0.8.0-beta.1**. After confirming the installation, you can delete the ZIP.
 
 <details>
 <summary>Install or upgrade over SSH</summary>
@@ -80,7 +82,7 @@ The browser cannot update itself. Download the latest AppLoad ZIP for security u
 
 1. Quit Pallida. Copy `~/.local/share/Pallida/` to a private backup. Leave the original data in place. It contains your profile, bookmarks, settings and downloads.
 2. Move the existing `~/xovi/exthome/appload/Pallida/` outside AppLoad. Keep it with the matching backup.
-3. Place the new folder in AppLoad. Reload apps and verify your settings and bookmarks before removing any backups.
+3. Place the new folder in AppLoad. Reload apps and verify your settings and bookmarks. Keep the backup while testing the beta.
 
 **Protect your backups.** They may contain saved passwords and active sessions. Clearing data in the browser does not clear backups.
 
@@ -94,7 +96,14 @@ The browser cannot update itself. Download the latest AppLoad ZIP for security u
 
 With Pallida closed and the browser service inactive, move the Pallida AppLoad directory outside the launcher folder to disable a manual installation. Leave the private directory in place to keep your data.
 
-For rollback, use the backup directory from the upgrade. First move the current app, profile and settings to a new private recovery directory. Restore the saved `Pallida/` folder to AppLoad and the matching profile and settings to the private directory. For backups made from versions before 0.6.0, also restore the separate `runtime/` directory beside `profile/`. Preserve ownership and permissions. Keep the newer profile separately. Never force an older browser to open a newer profile. Reload AppLoad and check the version in About.
+To return to your previous version, find the matching backup. The SSH installer prints a path like `~/pallida-backup.XXXXXX`.
+
+1. Quit Pallida and wait for `pallida-browser.service` to stop. Move the beta’s `~/xovi/exthome/appload/Pallida/` and `~/.local/share/Pallida/` into **separate** private recovery folders. Both directories have the same name.
+2. Move the saved app folder from the backup to `~/xovi/exthome/appload/Pallida/`.
+3. Restore the matching data to `~/.local/share/Pallida/`. For an SSH backup, create that directory with permissions `700` and copy back `profile/`, `home` and `interface.json` if present. Preserve ownership and permissions. For backups from before 0.6.0, also restore `runtime/` beside `profile/`.
+4. Reload apps in AppLoad. Check the version in **Menu → Help → About Pallida** and verify your bookmarks.
+
+The restored profile has the bookmarks, downloads and settings from the time of the backup. Keep the beta’s data separately for anything newer. Never force an older browser to open a newer profile.
 
 ## Fonts
 

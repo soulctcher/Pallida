@@ -113,6 +113,7 @@ type update struct {
 	Tabs      int               `json:"tabs,omitempty"`
 
 	ReaderPage        int        `json:"readerPage,omitempty"`
+	AppVersion        string     `json:"appVersion,omitempty"`
 	SceneIssue        string     `json:"sceneIssue,omitempty"`
 	ImportUnavailable bool       `json:"importUnavailable,omitempty"`
 	Library           *tabletAPI `json:"library,omitempty"`
@@ -297,7 +298,9 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 		index, _ := scanLibrary(root, time.Time{})
 		options.FolderName = index.folder(options.Folder)
 	}
-	if err := sendPacket(c, update{Status: "options", Options: &options, ImportUnavailable: library == nil}); err != nil {
+	if err := sendPacket(c, update{
+		Status: "options", Options: &options, AppVersion: appVersion, ImportUnavailable: library == nil,
+	}); err != nil {
 		return err
 	}
 	log := timingLog{dir: disk}

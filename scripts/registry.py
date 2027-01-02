@@ -12,7 +12,7 @@ import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 
-from package import DIST, ROOT, digest
+from package import DIST, ROOT, app_version, digest
 from runtime import BUILD, CACHE, DEBIAN, fetch
 
 DISTFILES = BUILD / "distfiles"
@@ -76,7 +76,7 @@ def module():
     return name, version
 
 
-def inputs(metadata, snapshot):
+def inputs(metadata, snapshot, local=False):
     version = metadata["engine"]
     base = f"https://archive.mozilla.org/pub/firefox/releases/{version}/"
     yield "mozilla.asc", base + "KEY"
@@ -103,7 +103,8 @@ def inputs(metadata, snapshot):
     for suffix in ("mod", "info", "zip"):
         filename = version + "." + suffix
         url = f"https://proxy.golang.org/{name}/@v/{filename}"
-        fetch(url, filename)
+        if not local or not (CACHE / filename).is_file():
+            fetch(url, filename)
         yield filename, url
 
 
@@ -115,6 +116,9 @@ def install_distfiles(staged):
 
 def generate(local=False):
     metadata = json.loads((DIST / "versions.json").read_text())
+    version = app_version()
+    if metadata["pallida"] != version:
+        raise ValueError("Rebuild the AppLoad ZIP for this version first")
     # Use the time of the signed index downloads, not the recipe generation time.
     observed = max(
         (CACHE / (suite + ".asc")).stat().st_mtime for _, suite, *_ in DEBIAN
@@ -122,7 +126,7 @@ def generate(local=False):
     snapshot = datetime.fromtimestamp(observed, timezone.utc).strftime(STAMP)
     revision, source, url = checkout(local)
     rows = [(source, url, "source.tar.gz")]
-    for name, url in inputs(metadata, snapshot):
+    for name, url in inputs(metadata, snapshot, local):
         label = "engine.tar.xz" if name.startswith("firefox-") else name
         # Defer unpacking the unmodified engine, modules and libraries to
         # the offline builder, which checks signed metadata before extraction.
@@ -144,7 +148,10 @@ def generate(local=False):
         install_distfiles(staged)
     template = (ROOT / "packaging/VELBUILD.in").read_text()
     recipe = (
-        template.replace("@VERSION@", metadata["pallida"])
+        # apk orders X.Y.Z_beta1 before X.Y.Z. Keep the original tag for
+        # the catalog URLs, the app and its source notices.
+        template.replace("@PKGVER@", version.replace("-beta.", "_beta"))
+        .replace("@VERSION@", version)
         .replace("@REVISION@", revision)
         .replace("@ENGINE@", metadata["engine"])
         .replace("@SNAPSHOT@", snapshot)
