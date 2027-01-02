@@ -4,6 +4,21 @@
   // a URL, page text, event object or form value to the controls.
   let opening = false
   let activated = 0, routePaint = 0
+  // A single-page viewer may replace an image at the same address. Give
+  // each loaded picture a document-local number, without keeping its URL
+  // or retaining a detached element. Zero denotes a pending or failed image.
+  if (self === top) {
+    const pictures = new WeakMap()
+    let next = 0
+    globalThis.pallidaReaderPage = image => {
+      if (!image.complete || !image.naturalWidth) return 0
+      if (!pictures.has(image)) {
+        pictures.set(image, ++next)
+        image.addEventListener("load", () => pictures.delete(image), {once:true})
+      }
+      return pictures.get(image)
+    }
+  }
   // This named BiDi sandbox is shared with the viewport query in capture().
   // Read only timestamps. Do not forward resource names or performance entries.
   if (self === top) globalThis.pallidaTimings = (start, stop, since) => {
@@ -48,8 +63,13 @@
       const card = path.find(e => e.matches?.("article,[role=article],li,[role=listitem]"))
       const media = "img,picture,[role=img]"
       const picture = path.some(e => e.matches?.(media)) || control?.querySelector(media)
-      if (!picture && (control || !card?.querySelector("a[href],[role=link]"))) return
-      if (!control && !path.some(e => e.matches?.("[tabindex]")) &&
+      // An invisible hit area can cover the picture. Associate its data
+      // reads with this click through the same path as any other link.
+      const edge = !control && (event.clientX<innerWidth/3 || event.clientX>innerWidth*2/3) &&
+        path.some(e=>e.matches?.("app-manga-reader")) &&
+        document.querySelector("app-single-renderer .image-container > img#image-1")
+      if (!edge && !picture && (control || !card?.querySelector("a[href],[role=link]"))) return
+      if (!edge && !control && !path.some(e => e.matches?.("[tabindex]")) &&
           getComputedStyle(event.target).cursor !== "pointer" &&
           !(card && (picture || event.target.parentElement?.querySelector(media)))) return
     } else if (anchor.hasAttribute("href")) {

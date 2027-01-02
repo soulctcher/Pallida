@@ -80,12 +80,13 @@ func (b *browser) capture() (update, error) {
 	// browser round trip for every frame would distort the measurement.
 	var reply struct{ Result struct{ Value string } }
 	var flags struct {
-		Editing, Reader bool
-		Drawn, Received int64
-		Width, Height   int
-		Scene           string
-		Revision        string
-		LayoutMS        int64
+		Editing, Reader, Waiting bool
+		ReaderPage               int
+		Drawn, Received          int64
+		Width, Height            int
+		Scene                    string
+		Revision                 string
+		LayoutMS                 int64
 	}
 	times := ""
 	if t := msg.Timing; t != nil && time.Now().UnixMilli()-t.Loaded <= 6000 {
@@ -99,11 +100,16 @@ func (b *browser) capture() (update, error) {
       const editing = !!e && !e.readOnly && (e.isContentEditable ||
         e.matches('textarea,input:not([type]),input:is([type=text],[type=number],[type=search],[type=url],[type=tel],[type=email],[type=password])'))
       const area = document.querySelector("app-manga-reader .reading-area")
-      const reader = !!area?.querySelector("app-single-renderer .image-container > img#image-1")
+      const picture = area?.querySelector("app-single-renderer .image-container > img#image-1")
+      const reader = !!picture
       if (reader) area.toggleAttribute("data-pallida-site-scale", ` + strconv.FormatBool(b.siteScale) + `)
       let times
       ` + times + `
       const result={editing, reader, width:innerWidth, height:innerHeight, ...times}
+      if (picture) {
+        result.readerPage=globalThis.pallidaReaderPage?.(picture)
+        result.waiting=!picture.complete
+      }
       ` + layout + `
       return JSON.stringify(result)
     })()`
@@ -113,6 +119,15 @@ func (b *browser) capture() (update, error) {
 	}
 	if json.Unmarshal([]byte(reply.Result.Value), &flags) == nil {
 		msg.Editing, msg.Reader = flags.Editing, flags.Reader
+		msg.ReaderPage = flags.ReaderPage
+		// Replacing a picture in the current document does not start a
+		// top-level navigation. Use the normal loading and Stop controls.
+		if !flags.Waiting {
+			b.readerStopped = false
+		} else if !b.readerStopped {
+			msg.Loading = true
+			msg.Timing = nil
+		}
 	}
 	// The browser can also restore a site's saved zoom during navigation.
 	if err := b.syncRasterZoom(flags.Width, flags.Height); err != nil {
@@ -364,6 +379,7 @@ func runEngine(parent context.Context, home string) {
 	// Retain only fingerprints and drawing metadata between frames.
 	seed := maphash.MakeSeed()
 	var previous uint64
+	var previousPicture int
 	var lastCapture int64
 	failures := 0
 	handle := func(err error, navigation bool) bool {
@@ -581,7 +597,8 @@ func runEngine(parent context.Context, home string) {
 				firstDocument = nil
 			}
 			fingerprint := u.fingerprint(seed)
-			if previous != 0 && fingerprint == previous {
+			// Even pixel-identical pages need a frame acknowledging the turn.
+			if previous != 0 && fingerprint == previous && previousPicture == u.ReaderPage {
 				u.Frame = ""
 				u.Scene = nil
 				u.Sample = nil
@@ -590,6 +607,7 @@ func runEngine(parent context.Context, home string) {
 				}
 			} else {
 				previous = fingerprint
+				previousPicture = u.ReaderPage
 				lastCapture = u.captureMS
 				b.tiles.last = nil
 				if u.Scene != nil && u.Scene.View != "" {

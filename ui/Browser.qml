@@ -15,14 +15,22 @@ Rectangle {
     readonly property bool loading: status === loadingText
     readonly property bool pageBusy: loading || openingLink.running
     readonly property string navigationText: openingLink.running && !loading ? "Opening link…" : status || site
+    property int readerPage: 0
     // A site may handle a link itself or cancel it. Acknowledging the click
     // must not enable Stop or keep the toolbar busy indefinitely.
     Timer {
         id: openingLink
         interval: 5500
         property bool contentChanged: false
+        property int fromPage: -1
+        readonly property bool waitingForPicture: running && fromPage>=0
+        function begin(picture) {
+            fromPage=picture
+            contentChanged=false
+            restart()
+        }
     }
-    onLoadingChanged: if (loading) openingLink.stop()
+    onLoadingChanged: if (loading && !openingLink.waitingForPicture) openingLink.stop()
     property bool awaitingNavigation: false
     property bool stopOnStart: false
     // Give the toolbar a paint before asking the browser to navigate.
@@ -37,6 +45,7 @@ Rectangle {
              "openHistory","openSuggestion","viewDownload","tracking"].includes(cmd.op) ||
             (cmd.op==="target" && ["new","private","duplicate","open"].includes(cmd.value))) {
             hideFind()
+            openingLink.stop()
             security=""
             documentKey=""
             status=loadingText
@@ -48,6 +57,7 @@ Rectangle {
     }
     function stopLoading() {
         if (!loading || fatal) return
+        openingLink.stop()
         timings.note("Stop requested")
         if (navigationStart.running) {
             navigationStart.stop()
@@ -381,10 +391,8 @@ Rectangle {
         if (r.fatal) timings.note("Browser stopped")
         if (r.status==="suggest") { suggestions.receive(r); return }
         if (r.status==="opening") {
-            if (!loading && !fatal && !editingAddress && !panels.visible) {
-                openingLink.contentChanged=false
-                openingLink.restart()
-            }
+            if (!loading && !openingLink.waitingForPicture && !fatal && !editingAddress && !panels.visible)
+                openingLink.begin(-1)
             return
         }
         if (r.status==="linkUpdated") {
@@ -437,9 +445,15 @@ Rectangle {
             if (editingAddress && (activeTab!==(r.active||"") || privateMode!==!!r.private)) endEdit(false)
             // An unchanged frame or a route change alone can arrive while
             // the old content is still visible. Wait for the content paint.
-            if (openingLink.running && (openingLink.contentChanged || r.loading || r.editing ||
-                    activeTab!==(r.active||"") || documentKey!==(r.document||"")))
-                openingLink.stop()
+            if (openingLink.running) {
+                const changed=openingLink.waitingForPicture ?
+                    r.sceneIssue || r.scene?.partial==="load" ||
+                        ((r.scene || r.image) && r.readerPage && r.readerPage!==openingLink.fromPage) :
+                    openingLink.contentChanged || r.loading
+                if (changed || r.editing || activeTab!==(r.active||"") ||
+                        (documentKey && documentKey!==(r.document||""))) openingLink.stop()
+            }
+            readerPage=r.readerPage||0
             if (documentKey && documentKey!==r.document) hideFind()
             documentKey=r.document||""
             security=r.security||""
@@ -945,6 +959,11 @@ Rectangle {
                         return
                     }
                     root.tappedPage = true
+                    // The site owns the tap. Acknowledge it before waiting
+                    // for its click handler or a new network request.
+                    if (root.singlePage && (start.x<width/3 || start.x>width*2/3) &&
+                            start.y>44*root.u && start.y<height-44*root.u)
+                        openingLink.begin(root.readerPage)
                     root.request({op:"tap",x:start.x/width,y:start.y/height})
                 } else root.request({op:"scroll",x:start.x/width,y:start.y/height,
                                    delta:Math.round(-dy/height*root.pageHeight*1.5)})

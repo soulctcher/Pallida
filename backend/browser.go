@@ -69,6 +69,7 @@ type browser struct {
 	width, height                   int
 	scale                           float64
 	siteScale                       bool
+	readerStopped                   bool
 	native                          *integration
 	measureSince                    int64
 	version, buildID, star, lastURL string
@@ -315,6 +316,11 @@ func (b *browser) awaitResponse(method string, out any, timeout time.Duration) e
 }
 func (b *browser) stop() error {
 	_, err := b.native.call(b.ctx, command{Op: "stop", Value: b.tab})
+	if err == nil {
+		// Gecko can keep the old picture visible with complete=false
+		// after canceling the replacement request.
+		b.readerStopped = true
+	}
 	select {
 	case b.changed <- struct{}{}:
 	default:
@@ -575,6 +581,7 @@ func (b *browser) apply(cmd command, home string) error {
 		_, err := b.pan(cmd.X, cmd.Y, cmd.DX)
 		return err
 	case "tap":
+		b.readerStopped = false
 		return b.actions(object{"type": "pointer", "id": "pen", "parameters": object{"pointerType": "mouse"}, "actions": []object{
 			{"type": "pointerMove", "x": pos(cmd.X, b.width, b.cssWidth), "y": pos(cmd.Y, b.height, b.cssHeight), "duration": 0},
 			{"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}}})

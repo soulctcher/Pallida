@@ -111,6 +111,7 @@ type update struct {
 	Fatal     bool              `json:"fatal,omitempty"`
 	Tabs      int               `json:"tabs,omitempty"`
 
+	ReaderPage        int        `json:"readerPage,omitempty"`
 	SceneIssue        string     `json:"sceneIssue,omitempty"`
 	ImportUnavailable bool       `json:"importUnavailable,omitempty"`
 	Library           *tabletAPI `json:"library,omitempty"`
