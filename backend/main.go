@@ -206,11 +206,6 @@ func sendPacket(c *net.UnixConn, msg update) error {
 }
 func frameFile(dir string, seq int, msg *update) error {
 	msg.Image = ""
-	if msg.Scene != nil {
-		if err := sceneFiles(dir, seq, msg); err != nil {
-			return err
-		}
-	}
 	if seq > 3 && (msg.Frame != "" || msg.Scene != nil) {
 		os.Remove(filepath.Join(dir, fmt.Sprintf("%d.jpg", seq-3)))
 	}
@@ -281,7 +276,6 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 		}
 	}()
 	seq := 0
-	var layers [3]int
 	tiles := layerStore{dir: dir}
 	privateFrames := false
 	disk, root := base, libraryRoot
@@ -332,7 +326,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 			switch control.Op {
 			case "start", "retry", "restartBlank", "setHome", "displayOptions":
 				continue
-			case "newTab", "privateTab", "normalTab", "switchTab", "nextTab", "closeTab":
+			case "newTab", "privateTab", "normalTab", "switchTab", "closeTab":
 				// A crash during a tab change must not reopen the previous tab.
 				s.resume = ""
 			case "target":
@@ -576,27 +570,15 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 			}
 			if msg.Frame != "" || msg.Scene != nil {
 				seq++
-				removeScene(dir, seq-3, layers[seq%3])
-				layers[seq%3] = 0
-				if msg.Scene != nil && msg.Frame != "" {
-					for _, p := range msg.Scene.Parts {
-						if p.Kind == "image" {
-							layers[seq%3]++
-						}
-					}
-				}
 			}
-			if msg.Scene != nil && msg.Frame == "" {
-				msg.Image = ""
+			if err := frameFile(dir, seq, &msg); err != nil {
+				return err
+			}
+			if msg.Scene != nil {
 				if err := tiles.present(&msg); err != nil {
 					return err
 				}
 				tiles.discard()
-				if seq > 3 {
-					os.Remove(filepath.Join(dir, fmt.Sprintf("%d.jpg", seq-3)))
-				}
-			} else if err := frameFile(dir, seq, &msg); err != nil {
-				return err
 			} else if msg.Image != "" || msg.SceneIssue != "" || msg.Private {
 				tiles.advance(nil, "")
 			}

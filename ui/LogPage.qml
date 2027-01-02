@@ -74,7 +74,7 @@ Rectangle {
             id:line
             property var row:null
             readonly property var cells: view.timing ?
-                (row ? [row.version,row.renderer==="native"?"Native":row.renderer==="compare"?"Compare":row.route?"In-page":"Page",row.full?"Full":"Normal",
+                (row ? [row.version,row.renderer==="native"?"Paper":row.route?"In-page":"Page",row.full?"Full":"Normal",
                        (row.loadFallback?"~":"")+row.load,
                        row.render==null?"—":row.render+(row.readyOnly?"*":""),
                        row.total+(row.readyOnly?"*":""),row.capture,row.jpegQuality?row.jpegQuality+"%":"—",

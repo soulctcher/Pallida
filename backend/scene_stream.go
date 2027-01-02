@@ -154,10 +154,18 @@ func (l *layerStore) stage(packet layerPacket) {
 	}
 	l.serial++
 	name := filepath.Join(l.dir, fmt.Sprintf("tile-%d.jpg", l.serial))
-	if writeLayer(name, packet.Data) == nil {
-		l.pending[packet.ID] = storedLayer{name, cost}
-		l.spent += cost
+	// The JPEG dimensions and memory budget were checked above. Decode
+	// the complete payload before exposing any part of it to Qt.
+	raw, err := base64.StdEncoding.DecodeString(packet.Data)
+	if err != nil {
+		return
 	}
+	if os.WriteFile(name, raw, 0600) != nil {
+		os.Remove(name)
+		return
+	}
+	l.pending[packet.ID] = storedLayer{name, cost}
+	l.spent += cost
 }
 
 func (l *layerStore) present(msg *update) error {

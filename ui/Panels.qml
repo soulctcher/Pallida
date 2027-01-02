@@ -76,7 +76,7 @@ Item {
         chooseFrom="prompt"
         open("destination")
     }
-    Timer {id:promptTimer;interval:600;repeat: true;running:panes.pendingDownloads.length>0;onTriggered:panes.promptDownload()}
+    Timer {interval:600;repeat: true;running:panes.pendingDownloads.length>0;onTriggered:panes.promptDownload()}
     readonly property bool dropdown: mode === "menu" || mode === "help" || mode === "more"
     readonly property bool contextActions: mode==="context" || mode==="markMenu" || mode==="historyMenu" || mode==="tabMenu"
     property Item menuFocus: null

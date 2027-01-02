@@ -34,7 +34,6 @@ Rectangle {
     }
     // Display-independent line icons keep toolbar controls legible at e-ink sizes.
     Canvas {
-        id: art
         visible: !!key.icon
         width: Math.round(27 * key.unit)
         height: width

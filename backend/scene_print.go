@@ -16,7 +16,7 @@ var composeSheet string
 // previous tab's data or silently substituting a bitmap would be surprising.
 func (b *browser) printScene(key string) (update, error) {
 	fail := browserError("scene")
-	if b.renderer == "" || key == "" {
+	if b.renderer != "native" || key == "" {
 		return update{}, fail
 	}
 	tabs, err := b.current()
@@ -24,7 +24,7 @@ func (b *browser) printScene(key string) (update, error) {
 	if err != nil || b.describeTabs(tabs, &msg) != nil {
 		return update{}, fail
 	}
-	s, _ := b.scene(&msg, "")
+	s, _ := b.buildScene(&msg, "", nil)
 	if !s.printable() || s.Key != key {
 		return update{}, fail
 	}

@@ -1,18 +1,33 @@
 # Pallida changes
 
-## 0.7.2
+## 0.8.0
 
-- Pallida checks the tablet’s QMLDiff table for PDF import support. If saving to My files is unavailable, you can still use Downloads.
-- On image-heavy pages, Pallida now asks the browser to release unused memory before capturing another frame. A delayed response can arrive without forcing a browser restart.
-- If the browser stops, choose **Retry** to reopen the last available secure page or **New Tab** to start fresh. Private pages stay out of recovery. Pallida also frees unused page images sooner.
-- Pinch or spread two fingers to zoom. Horizontal swipes pan wide pages and scrollable sections. They no longer send arrow keys.
-- Choose **Image quality** and **Render resolution** just below **Zoom** in the main menu. Select **Automatic** or a fixed percentage. The resolution choices include pixel dimensions.
-- Total now includes late page data and early painting, counting the overlap once. Existing page timing entries also show the corrected totals.
-- Links and controls near the bottom of the page now respond to taps, including in Full Screen and after changing zoom.
-- Automatic image quality increases from 93% to 100% when you zoom in.
-- Hold a PDF link and choose **Save PDF to My files…**. Confirm the folder to save the original document without opening the viewer or keeping a copy in Downloads.
-- Open the menu with **Ctrl+M** on the Type Folio or tap the menu button. Turn on **Settings → Appearance → Status Bar** to see page activity. Full Screen keeps the entire display for the page.
-- Tap the fox in **About Pallida** ten times to toggle **Developer Options**. Show image quality, resolution, zoom and the three timers independently in the status bar. All six start off. Tap a visible percentage to adjust the page display.
+### New features
+
+- **Paper** is the new default. It draws text and images separately. If a site looks wrong, choose **Menu → Page rendering → Compatibility** to redraw it using the browser’s original image. You can switch back without reloading the site.
+- Pinch or spread two fingers to zoom. Swipe sideways to pan a wide page, table or scrollable section.
+- Open the menu with the menu button or **Ctrl+M** on the Type Folio. Below **Zoom**, choose **Image quality** and **Render resolution**. Choose a preset or set a custom JPEG quality from 1% to 100%. Each resolution lists its pixel dimensions.
+- Hold a PDF link and choose **Save PDF to My files…**. Confirm the destination to save the original document without keeping a second copy in Downloads.
+- In **Save as PDF**, choose **Visible area with text** to search and highlight text on supported Paper pages. **Visible area (image only)** saves a snapshot. **Whole page** uses the site’s print layout.
+- In **Settings → Home and startup**, choose your home page, your most recent regular page or a blank tab. The Home button keeps its own address.
+- The status bar shows page activity and an optional 12-hour or 24-hour clock. Adjust either in **Settings → Appearance**.
+- If the browser stops, choose **Retry** to reopen the last available secure page or **New Tab** to start fresh. You can also retry missing images on an incomplete Paper page.
+
+### Bug fixes
+
+- Links and controls near page edges respond more reliably after zooming, changing resolution or entering Full Screen.
+- Vertical scrolling works in more lists and panels. Supported readers now show loading feedback when a tap changes the page image without changing the address.
+- Large images are processed in smaller sections to reduce memory stalls. A late response can arrive without forcing a restart.
+- Paper and selectable-text PDFs preserve more visible headings and excerpts under clickable overlays.
+- Fixed resolution choices change how much of the page fits on screen. Higher percentages show more content at a smaller size.
+- Aligned **Copy Link** with the other long-press actions and improved detection of PDF import support on different firmware versions.
+
+### Other changes
+
+- Automatic image quality rises from 93% to 100% when you zoom in. Pallida remembers your display preferences.
+- Horizontal swipes no longer send arrow keys. Use the site’s own controls or Type Folio arrows to turn pages.
+- Private tabs and local files always use Compatibility. Private pages stay out of startup history and crash recovery.
+- The launcher reuses Pallida’s vector artwork. The build verifies its upstream components, and the user guide covers the new controls.
 
 ## 0.7.1
 

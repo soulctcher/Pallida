@@ -596,7 +596,7 @@ func (b *browser) apply(cmd command, home string) error {
 			delta = -1
 		}
 		return b.call("browsingContext.traverseHistory", object{"context": b.tab, "delta": delta}, nil)
-	case "newTab", "privateTab", "normalTab", "switchTab", "closeTab", "nextTab":
+	case "newTab", "privateTab", "normalTab", "switchTab", "closeTab":
 		return b.changeTab(cmd)
 	case "key":
 		return b.key(cmd.Value)

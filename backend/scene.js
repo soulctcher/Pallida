@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// Runs only in the isolated developer sandbox. Return data, never markup,
+// Runs only in the isolated browser sandbox. Return data, never markup,
 // page URLs, input values, or page-supplied paths. Gecko keeps hit testing.
-((forced = false) => {
+(() => {
     const w = innerWidth, h = innerHeight, parts = []
     let nodes = 0, chars = 0, reads = 0
     const crops = [], spans = new Map()
@@ -28,9 +28,6 @@
     function raster(r, pad=0) {
         if (!visible(r)) return
         const box=clipped({left:r.left-pad,top:r.top-pad,right:r.right+pad,bottom:r.bottom+pad})
-        // Only Compare may switch to the reference frame. Native sends
-        // the measured region to the memory-aware tile capture path.
-        if (!forced && (area(box)>w*h*.7 || crops.length>=70)) stop("images")
         // Adjacent thumbnails can share a capture without including the
         // heading above or the next row. Bound the gaps to avoid large slabs.
         if (box.h >= 32) {
@@ -41,7 +38,7 @@
                 return
             }
         }
-        if (forced && parts.length+crops.length>=260) stop("complex")
+        if (parts.length+crops.length>=260) stop("complex")
         crops.push(box)
     }
     // One request per image can cost more than a full frame. Coalesce
@@ -49,7 +46,7 @@
     function finish() {
         let active=parts
         if (crops.length) {
-            const lines=forced ? parts.filter(p=>p.kind==="text") : []
+            const lines=parts.filter(p=>p.kind==="text")
             // An image or floating panel touching just the end of a line
             // must not turn the whole heading and nearby lines into pixels.
             // Resolve these edges before combining any more image regions.
@@ -72,17 +69,16 @@
                     const extra=area(u)-area(crops[i])-area(crops[j])
                     if (extra>=cost) continue
                     // Overlapping crops can still enclose a new corner of text.
-                    if (forced && area(u)>Math.max(area(crops[i]),area(crops[j])) && lines.some(p=>
+                    if (area(u)>Math.max(area(crops[i]),area(crops[j])) && lines.some(p=>
                         overlaps(p,u) && !overlaps(p,crops[i]) && !overlaps(p,crops[j]))) continue
                     cost=extra;pair={i,j,u}
                 }
-                if (pair && (!forced || area(pair.u)<=w*h*.7 ||
+                if (pair && (area(pair.u)<=w*h*.7 ||
                      area(pair.u)===Math.max(area(crops[pair.i]),area(crops[pair.j])))) {
                     crops[pair.j]=pair.u
                     crops.splice(pair.i,1)
                     continue
                 }
-                if (!forced && crops.length>6) stop("images")
                 const prev=active.length
                 active=active.filter(p=>{
                     if (p.kind!=="text") return true
@@ -93,11 +89,10 @@
                 })
                 if (active.length===prev) break
             }
-            if (!forced && crops.reduce((sum,b)=>sum+area(b),0)>w*h*.89) stop("images")
             active=active.filter(p=>p.kind==="missing" || !crops.some(b=>b.x<=p.x && b.y<=p.y && b.x+b.w>=p.x+p.w && b.y+b.h>=p.y+p.h))
             for (const b of crops) active.push({kind:"image",...b})
         }
-        if (!active.some(p=>p.kind==="text" || (forced && (p.kind==="image" || p.kind==="missing")))) stop(partial || "noText")
+        if (!active.some(p=>p.kind==="text" || p.kind==="image" || p.kind==="missing")) stop(partial || "noText")
         return active
     }
     const solids = new Map()
@@ -105,7 +100,6 @@
         if (value === "rgba(0, 0, 0, 0)") return ""
         if (opacity===1 && solids.has(value)) return solids.get(value)
         if (!/^rgba?\(\d+, \d+, \d+(, [\d.]+)?\)$/.test(value)) {
-            if (!forced) stop("effects")
             simplifiedEffects=true
             return "#333333"
         }
@@ -123,9 +117,9 @@
         if (p.x>=w || p.y>=h || p.x+p.w<=0 || p.y+p.h<=0) return
         // A single oversized heading or CSS border must not invalidate the
         // other records. Capture its visible portion within the same budget.
-        if (forced && (Math.max(p.w,p.h)>65536 || p.x< -65536 || p.y< -65536 ||
+        if (Math.max(p.w,p.h)>65536 || p.x< -65536 || p.y< -65536 ||
             p.kind==="text" && (!(p.size>0 && p.size<=256) || !(p.weight>=1 && p.weight<=1000)) ||
-            p.stroke && !(p.thickness>0 && p.thickness<=256) || p.radius>65536)) {
+            p.stroke && !(p.thickness>0 && p.thickness<=256) || p.radius>65536) {
             raster({left:p.x,top:p.y,right:p.x+p.w,bottom:p.y+p.h,width:p.w,height:p.h})
             if (p.kind==="text") partial="typography"
             else simplifiedEffects=true
@@ -138,7 +132,7 @@
                 Object.assign(p,box)
             }
         }
-        if (parts.length + (forced ? crops.length : 0) >= 260) stop("complex")
+        if (parts.length + crops.length >= 260) stop("complex")
         if (p.w > 0 && p.h > 0) parts.push(p)
     }
     function family(s) {
@@ -203,14 +197,14 @@
     function text(node, s) {
         const raw = node.data
         if (!raw.trim()) return
-        if (forced && raw.length>8192) {
+        if (raw.length>8192) {
             const range=new Range()
             range.selectNodeContents(node)
             raster(range.getBoundingClientRect())
             partial="typography"
             return
         }
-        if (raw.length > 8192 || (chars += raw.length) > 20000) stop("complex")
+        if ((chars += raw.length) > 20000) stop("complex")
         if (s.textShadow !== "none" ||
             s.writingMode !== "horizontal-tb" || s.whiteSpace.startsWith("pre") ||
             !["none","uppercase","lowercase"].includes(s.textTransform)) {
@@ -276,7 +270,7 @@
                 if (readable) {
                     const line={kind:"text", ...bounds(r), ...style, text:t}
                     add(line)
-                    if (forced && simple && t.includes(" ")) spans.set(line,{node,start,last})
+                    if (simple && t.includes(" ")) spans.set(line,{node,start,last})
                 } else raster(r)
             }
             start = end
@@ -303,7 +297,7 @@
             return
         }
         if (e.isContentEditable || e.matches("input[type=password],dialog")) stop("interactive")
-        if (forced && e.localName==="img" && e.complete && !e.naturalWidth && visible(r)) {
+        if (e.localName==="img" && e.complete && !e.naturalWidth && visible(r)) {
             partial="load"
             add({kind:"missing",reason:"load",...clipped(r)})
             return
@@ -318,7 +312,7 @@
         // A transformed wrapper may have only a direct text node. Traverse
         // children at their measured positions even without a box model
         // we can reproduce. Masks and filters must keep their visible pixels.
-        const descend = forced && (e.childElementCount || Array.from(e.childNodes).some(
+        const descend = (e.childElementCount || Array.from(e.childNodes).some(
             n=>n.nodeType===3 && n.data.trim())) && s.clipPath==="none" &&
             s.maskImage==="none" && s.clip==="auto" && s.filter==="none"
         if (s.transform !== "none" || (s.opacity !== "1" && e.childElementCount>0) || s.filter !== "none" ||
@@ -329,7 +323,7 @@
                 raster(r,s.boxShadow!=="none"?4:0)
                 return
             }
-            // Descend through a large styled wrapper in forced mode. Keep
+            // Descend through a large styled wrapper. Keep
             // the children's measured positions even if the effect is lost.
             if (s.backgroundImage.includes("url(")) partial="layout"
             else simplifiedEffects=true
@@ -393,7 +387,7 @@
                 if (child.nodeType === 3) text(child,s)
                 else if (child.nodeType === 1) walk(child)
             } catch (error) {
-                if (!forced || typeof error==="string") throw error
+                if (typeof error==="string") throw error
                 partial="layout"
                 if (child.nodeType===1) {
                     const box=child.getBoundingClientRect()
@@ -414,7 +408,7 @@
         } catch (error) {
             // Return a bounded prefix for large pages. Never keep a
             // partial result for protected content or unexpected errors.
-            if (!forced || error!=="complex") throw error
+            if (error!=="complex") throw error
             partial="complex"
             clip=viewport
         }
@@ -424,7 +418,7 @@
         let data=JSON.stringify(result)
         // Retain useful output on very dense pages instead of discarding
         // the entire scene at the protocol's 60 KiB metadata limit.
-        if (forced && data.length>20000) {
+        if (data.length>20000) {
             const encoder=new TextEncoder()
             while (encoder.encode(data).length>60*1024 && result.parts.length>1) {
                 result.partial="complex"

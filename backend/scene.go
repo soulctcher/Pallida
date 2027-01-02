@@ -3,16 +3,11 @@
 package main
 
 import (
-	"bytes"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"hash/maphash"
-	"image/jpeg"
-	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,7 +63,6 @@ type pageScene struct {
 }
 type renderSample struct {
 	Mode    string `json:"mode"`
-	Reason  string `json:"reason,omitempty"`
 	Capture int64  `json:"capture"`
 	Bytes   int    `json:"bytes"`
 	KiB     int64  `json:"kib,omitempty"`
@@ -146,8 +140,7 @@ func (s *pageScene) printable() bool {
 }
 
 func (b *browser) sceneAllowed(msg *update) bool {
-	return b.renderer != "" && !msg.Private && msg.Document != "" && msg.Active == b.tab &&
-		(b.renderer == "native" || !msg.Editing && !msg.Reader && !msg.Loading) &&
+	return b.renderer == "native" && !msg.imageOnly() && msg.Document != "" && msg.Active == b.tab &&
 		(strings.HasPrefix(msg.Address, "https://") || strings.HasPrefix(msg.Address, "http://"))
 }
 
@@ -160,18 +153,17 @@ func (b *browser) layoutProbe(msg *update) string {
 	if b.sceneDocument != msg.Document {
 		install = "globalThis.pallidaLayout=" + layoutFunction + "\n"
 	}
-	forced := strconv.FormatBool(b.renderer == "native")
 	revision := ""
-	if b.renderer == "native" && b.tiles.send != nil {
+	if b.tiles.send != nil {
 		if install != "" {
 			install += "globalThis.pallidaRevision ??= " + revisionFunction + "\n"
 		}
 		revision = "result.revision=globalThis.pallidaRevision?.()"
 	}
-	return `if (` + forced + ` || !editing && !reader) {
+	return `{
             const start=performance.now()
             ` + install + `
-            result.scene=globalThis.pallidaLayout?.(` + forced + `)
+            result.scene=globalThis.pallidaLayout?.()
             ` + revision + `
             result.layoutMS=Math.round(performance.now()-start)
         }`
@@ -179,10 +171,6 @@ func (b *browser) layoutProbe(msg *update) string {
 
 // Capture only visible raster regions. This uses the existing browser's
 // authenticated pixels, with no second HTTP request from the tablet UI.
-func (b *browser) scene(msg *update, raw string) (*pageScene, string) {
-	return b.buildScene(msg, raw, nil)
-}
-
 func (b *browser) buildScene(msg *update, raw string, stream *imageStream) (*pageScene, string) {
 	if !b.sceneAllowed(msg) {
 		if msg.Private {
@@ -192,7 +180,7 @@ func (b *browser) buildScene(msg *update, raw string, stream *imageStream) (*pag
 	}
 	if raw == "" {
 		var reply struct{ Result struct{ Value string } }
-		extract := strings.TrimSpace(layoutFunction) + "(" + strconv.FormatBool(b.renderer == "native") + ")"
+		extract := strings.TrimSpace(layoutFunction) + "()"
 		if err := b.call("script.evaluate", object{"expression": extract, "target": object{"context": b.tab, "sandbox": "pallida"}, "awaitPromise": false}, &reply); err != nil {
 			return nil, "page"
 		}
@@ -202,7 +190,7 @@ func (b *browser) buildScene(msg *update, raw string, stream *imageStream) (*pag
 		b.sceneDocument = msg.Document
 	}
 	switch raw {
-	case "complex", "effects", "interactive", "images", "clipping", "overlap", "typography", "noText", "pending", "page":
+	case "complex", "interactive", "typography", "noText", "load", "layout", "page":
 		return nil, raw
 	}
 	var s pageScene
@@ -219,28 +207,10 @@ func (b *browser) buildScene(msg *update, raw string, stream *imageStream) (*pag
 	key.SetSeed(sceneSeed)
 	key.WriteString(msg.Document)
 	key.WriteString(raw)
-	if b.renderer == "native" {
-		if stream != nil {
-			stream.prepare(b, msg, &s, key.Sum64())
-		}
-		b.nativeImages(&s, &key, stream)
-	} else {
-		total := 0
-		for i := range s.Parts {
-			p := &s.Parts[i]
-			if p.Kind != "image" {
-				continue
-			}
-			data, err := b.regionJPEG(*p)
-			total += len(data)
-			if err != nil || data == "" || total > 5<<20 {
-				return nil, "images"
-			}
-			p.JPEG = data
-			key.WriteString(strconv.FormatUint(maphash.String(sceneSeed, data), 16))
-			key.WriteByte(0)
-		}
+	if stream != nil {
+		stream.prepare(b, msg, &s, key.Sum64())
 	}
+	b.nativeImages(&s, &key, stream)
 	s.Key = strconv.FormatUint(key.Sum64(), 16)
 	if stream != nil && s.View != "" {
 		if !b.sameRevision(stream.revision) {
@@ -258,9 +228,8 @@ func (b *browser) buildScene(msg *update, raw string, stream *imageStream) (*pag
 	return &s, s.Partial
 }
 
-// Measure the independent paths before Qt. Compare includes BOTH captures
-// and is only useful for alignment. Never keep content or a URL in logs.
-func (u *update) measureFrame(mode, reason string) {
+// Measure only the selected renderer. Never log content or a URL.
+func (u *update) measureFrame(mode string) {
 	size := base64.StdEncoding.DecodedLen(len(u.Frame))
 	if u.Scene != nil {
 		size += u.Scene.transferred
@@ -275,10 +244,8 @@ func (u *update) measureFrame(mode, reason string) {
 		}
 		data, _ := json.Marshal(meta)
 		size += len(data)
-	} else if mode != "native" {
-		mode = "standard"
 	}
-	sample := &renderSample{Mode: mode, Reason: reason, Capture: u.captureMS, Bytes: size}
+	sample := &renderSample{Mode: mode, Capture: u.captureMS, Bytes: size}
 	if memory, err := os.ReadFile("/sys/fs/cgroup/system.slice/" + browserUnit + ".service/memory.current"); err == nil {
 		n, _ := strconv.ParseInt(strings.TrimSpace(string(memory)), 10, 64)
 		sample.KiB = n / 1024
@@ -297,98 +264,31 @@ func (u *update) fingerprint(seed maphash.Seed) uint64 {
 	h.SetSeed(seed)
 	h.WriteString(u.Scene.Key)
 	h.WriteString(u.Scene.View)
-	h.WriteString(u.Frame)
 	return h.Sum64()
 }
 
-func scenePath(dir string, seq, slot int) string {
-	return filepath.Join(dir, fmt.Sprintf("%d-%d.jpg", seq, slot))
-}
-func removeScene(dir string, seq, slots int) {
-	for i := 0; i < slots; i++ {
-		os.Remove(scenePath(dir, seq, i))
-	}
-}
-func sceneFiles(dir string, seq int, msg *update) error {
-	if msg.Private || msg.Status != "page" || !msg.Scene.valid() {
-		return browserError("invalid scene")
-	}
-	slot := 0
-	var spent int64
-	for i := range msg.Scene.Parts {
-		p := &msg.Scene.Parts[i]
-		if p.Kind != "image" {
-			continue
-		}
-		// Validate the total again on the host before handing files to
-		// the tablet shell. The shell is outside the browser's cgroup.
-		if msg.Frame == "" {
-			cost := imageCost(imagePixels(p.JPEG), int64(len(p.JPEG)))
-			if cost > maxSceneMemory-spent {
-				p.skip("memory")
-				msg.Scene.Partial = "memory"
-				continue
-			}
-			spent += cost
-		}
-		name := scenePath(dir, seq, slot)
-		if err := writeLayer(name, p.JPEG); err != nil {
-			if msg.Frame == "" {
-				p.skip("capture")
-				msg.Scene.Partial = "capture"
-				continue
-			}
-			return err
-		}
-		p.JPEG = ""
-		p.Source = (&url.URL{Scheme: "file", Path: name}).String()
-		slot++
-	}
-	return nil
-}
-
-func writeLayer(name, data string) error {
-	if len(data) > 8<<20 {
-		return browserError("invalid image")
-	}
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return err
-	}
-	cfg, err := jpeg.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || cfg.Width*cfg.Height > 4100000 {
-		return browserError("invalid image")
-	}
-	if err = os.WriteFile(name, raw, 0600); err != nil {
-		os.Remove(name)
-	}
-	return err
-}
-
 func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) error {
-	quality := b.frameQuality()
 	start := time.Now()
-	var reason string
-	mode := b.renderer
-	if msg.imageOnly() {
-		mode = ""
-	}
-	if mode == "native" && b.tiles.send != nil {
-		msg.Scene, reason = b.buildScene(msg, layout, &b.tiles)
+	mode := "standard"
+	if b.renderer == "native" && !msg.imageOnly() {
+		mode = "native"
+		var stream *imageStream
+		if b.tiles.send != nil {
+			stream = &b.tiles
+		}
+		scene, reason := b.buildScene(msg, layout, stream)
 		if reason == "changed" {
 			return browserError("library changed")
 		}
-	} else if mode != "" {
-		msg.Scene, reason = b.scene(msg, layout)
-	}
-	// A missing web layout offers an explicit switch to Compatibility.
-	if mode == "native" && msg.Scene == nil {
-		msg.SceneIssue = reason
-		msg.Timing = nil
-	}
-	if mode != "native" {
+		msg.Scene = scene
+		// A missing web layout offers an explicit switch to Compatibility.
+		if scene == nil {
+			msg.SceneIssue = reason
+			msg.Timing = nil
+		}
+	} else {
 		var shot struct{ Data string }
-		err := b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(quality) / 100}}, &shot)
+		err := b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(b.frameQuality()) / 100}}, &shot)
 		if err != nil {
 			return err
 		}
@@ -396,7 +296,7 @@ func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) erro
 	}
 	msg.captureMS = time.Since(start).Milliseconds() + layoutMS
 	if b.measureSince != 0 && !msg.Private {
-		msg.measureFrame(mode, reason)
+		msg.measureFrame(mode)
 	}
 	return nil
 }

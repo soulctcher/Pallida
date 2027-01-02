@@ -538,7 +538,7 @@ func runEngine(parent context.Context, home string) {
 					continue
 				}
 			}
-			if cmd.Op == "newTab" || cmd.Op == "privateTab" || cmd.Op == "normalTab" || cmd.Op == "switchTab" || cmd.Op == "closeTab" || cmd.Op == "nextTab" {
+			if cmd.Op == "newTab" || cmd.Op == "privateTab" || cmd.Op == "normalTab" || cmd.Op == "switchTab" || cmd.Op == "closeTab" {
 				send(update{Status: "loading"})
 				previous = 0
 			}

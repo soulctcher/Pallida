@@ -77,8 +77,6 @@ func (b *browser) changeTab(cmd command) error {
 			return err
 		}
 		id = created.Context
-	case "nextTab":
-		id = tabs[(index+1)%len(tabs)].Context
 	case "closeTab":
 		if len(tabs) < 2 {
 			return browserError("no other tab")

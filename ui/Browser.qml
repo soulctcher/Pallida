@@ -257,16 +257,11 @@ Rectangle {
             page:"This view has no available web layout.",
             noText:"No supported text or images are visible.",
             interactive:"This page contains a protected form or editor.",
-            effects:"Some visual effects are unsupported.",
             typography:"Some text styles are unsupported.",
-            overlap:"Some text is covered.",
-            clipping:"Some content is clipped.",
-            images:"Some image regions are too large, too numerous or unavailable.",
             memory:"Pallida paused image capture to conserve memory.",
             load:"The site failed to load an image.",
             capture:"An image could not be captured.",
             layout:"Some elements could not be drawn.",
-            pending:"An image is still loading.",
             complex:"This page is too complex to display in Paper."
         }[reason]||"")
     }
@@ -291,8 +286,7 @@ Rectangle {
                    (images===1?" image region":" image regions")+"\n"+details.join(" · ")
         }
         if (scene?.simplifiedEffects) return "Some visual effects were simplified."
-        if (forceNative || !renderSample?.reason) return ""
-        return "Compatibility is showing this page. "+sceneExplanation(renderSample.reason)
+        return ""
     }
     function retryRegion(x,y) {
         if (!forceNative || !scene?.partial) return false
@@ -345,13 +339,13 @@ Rectangle {
     }
     function action(op, value) {
         panels.close()
-        if(["go","visit","search","home","newTab","privateTab","normalTab","closeTab","switchTab","nextTab","reload","back","forward","openBookmark","openHistory","openSuggestion"].includes(op)) {
+        if(["go","visit","search","home","newTab","privateTab","normalTab","closeTab","switchTab","reload","back","forward","openBookmark","openHistory","openSuggestion"].includes(op)) {
             hideFind()
             security=""
             documentKey=""
         }
         pendingAddress = op==="newTab" || op==="privateTab" || op==="normalTab"
-        if (pendingAddress || op==="closeTab" || op==="switchTab" || op==="nextTab") {
+        if (pendingAddress || op==="closeTab" || op==="switchTab") {
             clearScene()
             timings.finish()
             timings.reset()
@@ -818,7 +812,6 @@ Rectangle {
         width: root.width
         clip: true
         Loader {
-            id:sceneLayer
             active:!!root.scene
             anchors.fill:parent
             transform:[
@@ -1029,7 +1022,6 @@ Rectangle {
             }
         }
         Rectangle {
-            id: fullScreenLoad
             visible: root.reading && root.pageBusy && !panels.visible
             anchors.top:parent.top; anchors.topMargin:12*root.u
             anchors.horizontalCenter:parent.horizontalCenter

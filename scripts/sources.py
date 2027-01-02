@@ -14,7 +14,6 @@ from runtime import (
     DEBIAN,
     DOCUMENTATION,
     MOZ_KEY,
-    MOZ_SIGNER,
     PACKAGES,
     fetch,
     verified_index,
