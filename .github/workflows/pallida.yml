@@ -22,7 +22,7 @@ jobs:
   check:
     if: >-
       github.ref == 'refs/heads/main' ||
-      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release/'))
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the release branch and compare stable engine versions
+      - name: Check the branch and compare stable engine versions
         id: feed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,7 +40,7 @@ jobs:
           app=$(PYTHONPATH=scripts python3 -c 'from package import app_version; print(app_version())')
           expected=refs/heads/main
           if [[ "$app" == *-beta.* ]]; then
-            expected="refs/heads/release/${app%-beta.*}"
+            expected=refs/heads/develop
           fi
           if [[ "$GITHUB_REF" != "$expected" ]]; then
             echo "::error::Pallida $app must be built from $expected."
