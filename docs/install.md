@@ -72,7 +72,7 @@ Connect with `ssh TABLET_ALIAS` as root. With the ZIP in `/home/root/`, run this
 
 </details>
 
-Pallida creates its private directory on first launch. New installations start on a local New Tab. Choose **Menu → Settings → Home and startup → Home** to change the start page.
+Pallida creates its private directory on first launch. New installations start on a local New Tab. Choose **Menu → Settings → Home and startup** to open your home page, the most recent page in regular browsing history or a blank tab.
 
 ## Updates and backups
 

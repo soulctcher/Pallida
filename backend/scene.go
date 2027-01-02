@@ -78,11 +78,17 @@ var sceneColor = regexp.MustCompile("^#[0-9a-f]{6}$").MatchString
 var sceneFont = regexp.MustCompile("^[a-zA-Z0-9 -]{0,52}$").MatchString
 var sceneSeed = maphash.MakeSeed()
 
-func rendererMode(developer bool, name string) string {
-	if developer && (name == "native" || name == "compare") {
+func rendererMode(name string) string {
+	if name == "native" {
 		return name
 	}
 	return ""
+}
+
+// Never send a private page's text to the layout layer. Local documents
+// also need the browser's own viewer, regardless of the web page setting.
+func (u *update) imageOnly() bool {
+	return u.Private || u.Site == "Local download"
 }
 
 func (s *pageScene) valid() bool {
@@ -363,21 +369,24 @@ func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) erro
 	quality := b.frameQuality()
 	start := time.Now()
 	var reason string
-	if b.renderer == "native" && b.tiles.send != nil {
+	mode := b.renderer
+	if msg.imageOnly() {
+		mode = ""
+	}
+	if mode == "native" && b.tiles.send != nil {
 		msg.Scene, reason = b.buildScene(msg, layout, &b.tiles)
 		if reason == "changed" {
 			return browserError("library changed")
 		}
-	} else if b.renderer != "" {
+	} else if mode != "" {
 		msg.Scene, reason = b.scene(msg, layout)
 	}
-	// Native is an explicit developer override. An unavailable layout is
-	// a display state, never a request for a Standard viewport capture.
-	if b.renderer == "native" && msg.Scene == nil {
+	// A missing web layout offers an explicit switch to Compatibility.
+	if mode == "native" && msg.Scene == nil {
 		msg.SceneIssue = reason
 		msg.Timing = nil
 	}
-	if b.renderer != "native" {
+	if mode != "native" {
 		var shot struct{ Data string }
 		err := b.call("browsingContext.captureScreenshot", object{"context": b.tab, "origin": "viewport", "format": object{"type": "image/jpeg", "quality": float64(quality) / 100}}, &shot)
 		if err != nil {
@@ -387,7 +396,7 @@ func (b *browser) captureOutput(msg *update, layout string, layoutMS int64) erro
 	}
 	msg.captureMS = time.Since(start).Milliseconds() + layoutMS
 	if b.measureSince != 0 && !msg.Private {
-		msg.measureFrame(b.renderer, reason)
+		msg.measureFrame(mode, reason)
 	}
 	return nil
 }

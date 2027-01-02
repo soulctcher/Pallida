@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="docs/images/reading.png"><img src="docs/images/reading.png" width="300" alt="Pallida tabs and toolbar above the illustrated title page of The Tale of Mr. Tod"></a>
-  <a href="docs/images/save-as-pdf.png"><img src="docs/images/save-as-pdf.png" width="300" alt="Save as PDF in Native QML offers Visible area with text, Visible area (image only) and Whole page"></a>
+  <a href="docs/images/save-as-pdf.png"><img src="docs/images/save-as-pdf.png" width="300" alt="Save as PDF in Paper mode offers Visible area with text, Visible area (image only) and Whole page"></a>
 </p>
 
 <p align="center"><em>Pallida in the AppLoad emulator, reading Beatrix Potter’s <a href="https://www.gutenberg.org/ebooks/19805">The Tale of Mr. Tod</a>.</em></p>
@@ -28,13 +28,15 @@ With XOVI and AppLoad installed, [download **Pallida-AppLoad.zip**](https://gith
 
 1. [Extract the ZIP on the tablet](docs/install.md#place-the-appload-folder) to preserve Linux permissions and symbolic links. Place the whole `Pallida/` folder in `~/xovi/exthome/appload/`.
 2. Reload apps in AppLoad and open **Pallida**. A fresh installation opens a local New Tab. Wait for the toolbar to become active.
-3. Tap the address bar to enter an HTTPS address or search with Google. Use **Settings → Search** to choose a different provider and control local suggestions from bookmarks and history. To start there next time, choose **Menu → Settings → Home and startup → Home → Use Current Page → Save**.
+3. Tap the address bar to enter an HTTPS address or search with Google. Use **Settings → Search** to choose a different provider and control local suggestions from bookmarks and history. Choose **Settings → Home and startup** to open your home page, the most recent page in regular history or a blank tab.
 
 ## Reading on e-ink
 
 - **Use a finger or the Marker.** Pallida ignores touch while the pen is near the display. Move it away to scroll with a finger.
 - **Use the Type Folio.** Press **Ctrl+M** to open the menu, move with the arrow keys and press **Enter** to choose an item. **Esc** backs out.
 - **Stop a slow page.** The address bar shows an hourglass during loading. Tap the × in place of Reload to stop, then tap Reload to try again.
+- **Change how pages look.** Pallida starts in **Paper** mode. If a page looks wrong, choose **Menu → Page rendering → Compatibility**.
+- **Set the clock.** Choose **Settings → Appearance → Clock** to show 12-hour or 24-hour time in the status bar or turn the clock off.
 - **Zoom and pan.** Spread two fingers to zoom in or pinch them together to zoom out. Swipe left or right to see the rest of a wide page or table.
 - **See more of the page.** In the menu, tap the **Full Screen** icon beside **Zoom** for the full 1620 × 2160 portrait resolution by default. Hold still on the page for a second and lift to bring the toolbar back.
 - **Find a passage.** Choose **Menu → Find in Page** to highlight matches. Use **Zoom** to resize text or tap the percentage to reset it.

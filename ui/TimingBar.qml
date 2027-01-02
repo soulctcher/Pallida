@@ -6,7 +6,8 @@ Rectangle {
     required property var shell
     required property var pageImage
     readonly property real u: Math.min(shell.u, width/535)
-    readonly property real unit: Math.min(u, width/802)
+    readonly property bool showClock: shell.options.clock!=="off"
+    readonly property real unit: Math.min(u, width/(showTimes && showPercentages ? (showClock?906:802) : 690))
     readonly property bool enabledLog: !!shell.options.developer
     readonly property double opened: Date.now()
     property var events: []
@@ -171,17 +172,43 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         color:"#8b8b84"
     }
+    // Keep the local time current with one repaint per minute, and none
+    // while the status bar is hidden.
+    function clockText(now) {
+        return Qt.formatTime(now,shell.options.clock==="24h"?"HH:mm":"h:mm AP")
+    }
+    Value {
+        id:clock
+        objectName:"statusClock"
+        visible:bar.showClock
+        property date now:new Date()
+        x:12*bar.unit
+        text:bar.clockText(now)
+        font.weight:Font.DemiBold
+        Timer {
+            running:clock.visible
+            repeat:true
+            triggeredOnStart:true
+            interval:60000-clock.now.getSeconds()*1000-clock.now.getMilliseconds()+20
+            onTriggered:clock.now=new Date()
+        }
+    }
+    Divider {
+        id:clockLine
+        objectName:"clockDivider"
+        visible:bar.showClock
+        x:clock.x+clock.width+12*bar.unit
+    }
     Value {
         objectName:"pageActivity"
-        x:12*bar.unit
+        x:(bar.showClock?clockLine.x+clockLine.width:0)+12*bar.unit
         width:Math.max(0,metrics.x-x-8*bar.unit)
         elide:Text.ElideRight
         text:bar.shell.fatal?"Stopped":bar.shell.pageBusy?bar.shell.navigationText:
              !bar.shell.ready?"Starting…":bar.shell.privateMode?"Private Browsing":
-             bar.pending?"Rendering…":!bar.shell.options.renderer?"Ready":
-             bar.shell.forceNative?(bar.shell.nativeBlocked?(bar.shell.sceneIssue?"QML unavailable":"Rendering…"):
-                                    bar.shell.scene?.partial?"Partial QML":"Native QML"):
-             bar.shell.comparing?"Compare":"Standard"
+             bar.shell.nativeBlocked && bar.shell.sceneIssue?"Page unavailable":
+             bar.shell.scene?.partial?"Page incomplete":
+             bar.pending || bar.shell.nativeBlocked?"Rendering…":"Ready"
     }
     readonly property bool showTimes: enabledLog && !shell.privateMode && !shell.pageBusy &&
         (!!shell.options.showLoad || !!shell.options.showRender || !!shell.options.showTotal)
@@ -208,7 +235,7 @@ Rectangle {
                 // Use the decoded frame. At fractional zoom the browser
                 // can round dimensions differently from the requested size.
                 readonly property size pixels:bar.pageImage.sourceSize
-                text:"Render "+bar.shell.renderPercent+"%"+(bar.shell.scene && !bar.shell.comparing ?
+                text:"Render "+bar.shell.renderPercent+"%"+(bar.shell.scene ?
                      " ("+bar.shell.scene.w+"×"+bar.shell.scene.h+")" : bar.pageImage.status===Image.Ready &&
                      pixels.width>0 && pixels.height>0 ? " ("+pixels.width+"×"+pixels.height+")" : "")
             }

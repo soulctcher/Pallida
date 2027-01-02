@@ -332,7 +332,7 @@ func runEngine(parent context.Context, home string) {
 		return nil
 	}
 	b.jpegQuality = first.JPEGQuality
-	b.renderer = rendererMode(first.Developer, first.Renderer)
+	b.renderer = rendererMode(first.Renderer)
 	if first.Developer {
 		b.measureSince = time.Now().UnixMilli()
 	}
@@ -344,10 +344,7 @@ func runEngine(parent context.Context, home string) {
 		}
 	}
 	send(update{Status: "loading", Loading: true})
-	target := home
-	if validHome(first.Value) {
-		target = first.Value
-	}
+	target := b.startupPage(first, home)
 	first.Value = ""
 	if err = b.apply(first, target); err != nil {
 		fatal("Could not open the page. Check your connection.")
@@ -451,7 +448,7 @@ func runEngine(parent context.Context, home string) {
 				} else if b.measureSince == 0 {
 					b.measureSince = time.Now().UnixMilli()
 				}
-				renderer := rendererMode(cmd.Developer, cmd.Renderer)
+				renderer := rendererMode(cmd.Renderer)
 				if b.jpegQuality != cmd.JPEGQuality || b.renderer != renderer {
 					b.tiles.last = nil
 					b.sceneDocument = ""

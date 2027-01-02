@@ -7,7 +7,6 @@ Rectangle {
     id: sheet
     objectName: "nativeSheet"
     required property var scene
-    required property bool outlines
     readonly property real sx: scene ? width / scene.w : 1
     readonly property real sy: scene ? height / scene.h : 1
     readonly property var families: {
@@ -150,20 +149,6 @@ Rectangle {
             border.width:part.thickness ? Math.max(1,Math.round(part.thickness*sheet.sx)) : 0
             border.color:part.stroke||"transparent"
             radius:(part.radius||0)*sheet.sx
-        }
-    }
-    Repeater {
-        model: sheet.outlines && sheet.scene ? sheet.scene.parts : []
-        delegate: Rectangle {
-            required property var modelData
-            z: 300
-            x:modelData.x*sheet.sx
-            y:modelData.y*sheet.sy
-            width:modelData.w*sheet.sx
-            height:modelData.h*sheet.sy
-            border.width:Math.max(1,sheet.sx)
-            border.color:"#a54024"
-            color:"transparent"
         }
     }
 }

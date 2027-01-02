@@ -24,14 +24,20 @@ Rectangle {
         ["Complete addresses","Select the suggested ending as you type.","autofillAddress","address"],
         ["Search the web","Search only when you submit.","addressSearch","find"]
     ]
-    readonly property var general:[
-        ["Home","home",shell.options.home==="about:blank"?"New Tab":shell.options.home||"New Tab","home"],
+    readonly property var homeOptions:[
+        ["Home","home",shell.options.home==="about:blank"?"Blank tab":shell.options.home||"Blank tab","home"]
+    ]
+    readonly property var appearance:[
+        ["Page rendering","layers",panes.rendererName,"renderer"],
         ["Customize Toolbar","settings","Choose controls and change their order","customize"],
         ["Bookmarks Toolbar","bookmarks",shell.options.bar?"On":"Off","bar"],
-        ["Status Bar","statusBar",shell.options.statusBar?"On":"Off","statusBar"]
-    ].concat(panes.importUnavailable ? [] : [["Save as PDF","print",panes.folderLabel,"folders"]])
+        ["Status Bar","statusBar",shell.options.statusBar?"On":"Off","statusBar"],
+        ["Clock","clock",panes.clockName,"clock"]
+    ]
+    readonly property var general:homeOptions.concat([
+        ["Startup","history","Home page, most recent page or blank tab","general"]
+    ],appearance,panes.importUnavailable ? [] : [["Save as PDF","print",panes.folderLabel,"folders"]])
     readonly property var diagnostics: shell.options.developer ? [
-        ["Rendering engine","options","Compare page layouts","renderer"],
         ["Page load time","history","First request to last page data","showLoad"],
         ["Render time","full","First paint to final frame submission","showRender"],
         ["Total time","history","Load and render, counting overlap once","showTotal"],
@@ -71,7 +77,7 @@ Rectangle {
         else if(action==="bar")panes.load("setBar",shell.options.bar?"off":"on")
         else if(action==="statusBar")panes.toggleDisplay(action)
         else if(action.startsWith("show"))select("developer")
-        else if(action==="renderer" && shell.options.developer){panes.section="developer";panes.open("renderer")}
+        else if(action==="renderer" || action==="clock"){panes.section="appearance";panes.open(action)}
         else if(action==="timings"||action==="events")panes.openLog(action)
         else if(action==="folders")panes.load("folders")
         else if(action==="cookies"||action==="clear"){panes.section="privacy";panes.clearParent="settings";panes.open(action)}
@@ -182,7 +188,7 @@ Rectangle {
             visible:!!prefs.query || prefs.section==="general" || prefs.section==="appearance"
             width:parent.width
             Repeater {
-                model:prefs.query?prefs.results.slice(prefs.page*4,prefs.page*4+4):prefs.section==="appearance"?prefs.general.slice(1,4):prefs.general.slice(0,1)
+                model:prefs.query?prefs.results.slice(prefs.page*4,prefs.page*4+4):prefs.section==="appearance"?prefs.appearance:prefs.homeOptions
                 Option {
                     required property var modelData
                     label:modelData[0];symbol:modelData[1];caption:modelData[2];value:["bar","statusBar"].includes(modelData[3])?"":"›"
@@ -192,12 +198,27 @@ Rectangle {
             Label {
                 visible:!prefs.query && prefs.section==="appearance"
                 width:prefs.inner;wrapMode:Text.Wrap;topPadding:14*prefs.u;font.pixelSize:15*prefs.u
-                text:"The status bar shows page activity at the bottom. It hides in Full Screen."
+                text:"The clock and page status appear in the status bar. Full Screen hides the bar."
             }
-            Label {
+            Column {
                 visible:!prefs.query && prefs.section==="general"
-                width:prefs.inner;wrapMode:Text.Wrap;topPadding:14*prefs.u;font.pixelSize:15*prefs.u
-                text:"This page opens when Pallida starts or you choose Home. New tabs always start blank."
+                width:prefs.inner
+                Label {text:"When Pallida starts";font.weight:Font.DemiBold;font.pixelSize:18*prefs.u;topPadding:18*prefs.u;bottomPadding:6*prefs.u}
+                Repeater {
+                    model:[["home","Home page","Use the address set above."],
+                           ["recent","Most recent page","Open the last page in regular browsing history."],
+                           ["blank","Blank tab","Start without loading a website."]]
+                    Option {
+                        required property var modelData
+                        label:modelData[1];caption:modelData[2];value:""
+                        checked:(prefs.shell.options.startup||"home")===modelData[0]
+                        onClicked:if(!checked)prefs.panes.load("setStartup",modelData[0])
+                    }
+                }
+                Label {
+                    width:prefs.inner;wrapMode:Text.Wrap;topPadding:14*prefs.u;font.pixelSize:15*prefs.u
+                    text:"The Home button always opens your home page. New tabs are blank."
+                }
             }
             Label {visible:prefs.results.length===0;text:"No settings found. Try a different word.";width:prefs.inner;wrapMode:Text.Wrap}
             Row {
@@ -223,9 +244,8 @@ Rectangle {
                     readonly property bool toggle:op.startsWith("show")
                     height:41*prefs.u
                     label:modelData[0];symbol:modelData[1]
-                    caption:op==="renderer"?"":modelData[2]
-                    value:toggle?(prefs.shell.options[op]?"On":"Off"):op==="renderer"?
-                        (prefs.shell.options.renderer==="native"?"Native QML":prefs.shell.options.renderer==="compare"?"Compare":"Standard")+"  ›":"›"
+                    caption:modelData[2]
+                    value:toggle?(prefs.shell.options[op]?"On":"Off"):"›"
                     onClicked:if(toggle)prefs.panes.toggleDisplay(op);else prefs.invoke(op)
                 }
             }

@@ -226,18 +226,16 @@ Rectangle {
     }
 
     readonly property string defaultLayout: "back,forward,reload,home,address,keyboard"
-    property var options: ({home:"",layout:defaultLayout,bar:false,folder:""})
+    property var options: ({home:"",layout:defaultLayout,bar:false,folder:"",renderer:"native"})
     property var scene: null
     property string sceneIssue: ""
-    readonly property string partialNote:"Native QML drew a partial page."
+    readonly property string partialNote:"Some parts of this page couldn’t be displayed."
     readonly property string redrawNote:"Redrawing page…"
-    readonly property bool forceNative: !!options.developer && options.renderer==="native"
+    readonly property bool forceNative: options.renderer==="native" && !privateMode && site!=="Local download"
     readonly property bool nativeBlocked: forceNative && !scene && ready && !fatal &&
                                            site!=="New Tab" && site!=="Private Browsing"
     property var renderSample: null
-    property int comparisonView: 1
-    readonly property bool comparing: !!scene && options.renderer==="compare" && !!display.source.toString()
-    readonly property bool canPrintScene: !!scene && !scene.partial && !!options.developer && !!options.renderer &&
+    readonly property bool canPrintScene: !!scene && !scene.partial && forceNative &&
                                            !privateMode && !pageBusy && !fatal && !editingAddress &&
                                            scene.parts.some(p=>p.kind==="text" && !!p.text) &&
                                            !scene.parts.some(p=>p.kind==="missing")
@@ -246,19 +244,17 @@ Rectangle {
         scene=null
         sceneIssue=""
         renderSample=null
-        comparisonView=1
     }
     function sampleCaption() {
         const s=renderSample
         if (!s || privateMode) return "Open a regular web page to take a sample."
-        const name=s.mode==="native"?"Native QML":s.mode==="compare"?"Both engines":"Standard"
+        const name=s.mode==="native"?"Paper":"Compatibility"
         const size=s.bytes<1024?s.bytes+" B":(s.bytes/1024).toFixed(1)+" KiB"
         return name+"  ·  "+s.capture+" ms  ·  "+size+(s.kib?"  ·  "+Math.round(s.kib/1024)+" MiB":"")
     }
     function sceneExplanation(reason) {
         return ({
             page:"This view has no available web layout.",
-            private:"Private tabs don’t share page content with Native QML.",
             noText:"No supported text or images are visible.",
             interactive:"This page contains a protected form or editor.",
             effects:"Some visual effects are unsupported.",
@@ -271,7 +267,7 @@ Rectangle {
             capture:"An image could not be captured.",
             layout:"Some elements could not be drawn.",
             pending:"An image is still loading.",
-            complex:"This layout exceeds the experiment’s limits."
+            complex:"This page is too complex to display in Paper."
         }[reason]||"")
     }
     function sampleReason() {
@@ -291,12 +287,12 @@ Rectangle {
             if (counts.decode) details.push(counts.decode+" failed to display")
             if (counts.layout) details.push(counts.layout+" unsupported")
             if (!counts[scene.partial]) details.push(sceneExplanation(scene.partial))
-            return "Partial QML · "+lines+(lines===1?" text run":" text runs")+" · "+images+
+            return "Incomplete page · "+lines+(lines===1?" text run":" text runs")+" · "+images+
                    (images===1?" image region":" image regions")+"\n"+details.join(" · ")
         }
         if (scene?.simplifiedEffects) return "Some visual effects were simplified."
         if (forceNative || !renderSample?.reason) return ""
-        return "Standard is showing this page. "+sceneExplanation(renderSample.reason)
+        return "Compatibility is showing this page. "+sceneExplanation(renderSample.reason)
     }
     function retryRegion(x,y) {
         if (!forceNative || !scene?.partial) return false
@@ -418,13 +414,11 @@ Rectangle {
         }
         if (r.options) {
             const toggle = r.status==="setDisplay" && !!options.developer!==!!r.options.developer
-            if (r.options.renderer!==options.renderer || !r.options.developer) {
-                if (options.renderer || r.options.renderer) {
-                    clearScene()
-                    display.source=""
-                }
+            if (r.options.renderer!==options.renderer) {
+                clearScene()
+                display.source=""
                 timings.reset()
-            }
+            } else if (!r.options.developer) renderSample=null
             options = r.options
             if (toggle) {
                 developerNotice.text=options.developer?"Developer mode enabled":"Developer mode disabled"
@@ -531,13 +525,13 @@ Rectangle {
         if (forceNative && r.sceneIssue) {
             scene=null
             display.source=""
-            renderSample=privateMode?null:r.sample||(sceneIssue===r.sceneIssue?renderSample:null)
+            renderSample=!options.developer || privateMode?null:r.sample||(sceneIssue===r.sceneIssue?renderSample:null)
             sceneIssue=r.sceneIssue
             if (!editingAddress && !panels.visible && !finding) keyboardOpen=false
         } else if (r.scene || (r.image && !forceNative)) {
             const firstPartial=!!r.scene?.partial && !scene?.partial
             sceneIssue=""
-            scene = !privateMode && options.developer && options.renderer && r.scene ? r.scene : null
+            scene = forceNative && r.scene ? r.scene : null
             display.source = forceNative ? "" : r.image || ""
             renderSample = !privateMode && options.developer ? r.sample || null : null
             if (firstPartial && !options.statusBar && !panels.visible) notify(partialNote)
@@ -628,7 +622,7 @@ Rectangle {
         const mods=event.modifiers & ~Qt.KeypadModifier
         const k=event.key
         if (mods===Qt.AltModifier) return [Qt.Key_Left,Qt.Key_Right,Qt.Key_Home].includes(k)
-        if (mods===Qt.ControlModifier) return k===Qt.Key_L || (comparing && k>=Qt.Key_1 && k<=Qt.Key_5)
+        if (mods===Qt.ControlModifier) return k===Qt.Key_L
         return (!mods || mods===Qt.ShiftModifier) &&
             [Qt.Key_Tab,Qt.Key_Backtab,Qt.Key_Return,Qt.Key_Enter,Qt.Key_Space,
              Qt.Key_Left,Qt.Key_Right,Qt.Key_Up,Qt.Key_Down,Qt.Key_Home,Qt.Key_End,
@@ -675,9 +669,7 @@ Rectangle {
         }
         if (!ready || editingAddress) return
         const ctrl=!!(event.modifiers & Qt.ControlModifier)
-        if (comparing && !finding && event.modifiers===Qt.ControlModifier && event.key>=Qt.Key_1 && event.key<=Qt.Key_5)
-            comparisonView=event.key-Qt.Key_1
-        else if ((event.modifiers & Qt.AltModifier) && pageNavigation(event)) {
+        if ((event.modifiers & Qt.AltModifier) && pageNavigation(event)) {
             if (!event.isAutoRepeat) action(event.key===Qt.Key_Home?"home":event.key===Qt.Key_Left?"back":"forward")
         }
         else if (event.key===Qt.Key_F5 || (ctrl && event.key===Qt.Key_R)) action("reload")
@@ -828,7 +820,6 @@ Rectangle {
         Loader {
             id:sceneLayer
             active:!!root.scene
-            visible:!root.comparing || root.comparisonView!==0
             anchors.fill:parent
             transform:[
                 Scale {origin.x:touch.pivot.x;origin.y:touch.pivot.y;xScale:touch.factor;yScale:touch.factor},
@@ -836,7 +827,6 @@ Rectangle {
             ]
             sourceComponent:NativePage {
                 scene:root.scene
-                outlines:root.comparing && root.comparisonView===4
                 onDecodeFailed:failed=>{
                     if (!root.forceNative || !root.scene) return
                     const parts=root.scene.parts.map(p=>p.kind==="image" && failed.includes(p.source) ?
@@ -848,8 +838,7 @@ Rectangle {
         Image {
             id: display
             objectName:"standardFrame"
-            opacity:!root.scene || (root.comparing && root.comparisonView===0) ? 1 :
-                    root.comparing && root.comparisonView===2 ? .5 : 0
+            visible:!root.scene
             anchors.fill: parent
             transform: [
                 Scale {
@@ -866,15 +855,6 @@ Rectangle {
                 timings.note("Page image unavailable")
                 root.problem = "Page image unavailable. Choose Redraw in the menu."
                 problemTimer.restart()
-            }
-        }
-        Loader {
-            anchors.fill:parent
-            active:root.comparing && root.comparisonView===3
-            sourceComponent:SceneDifference {
-                page:sceneLayer.item
-                reference:display
-                frame:display.source.toString()
             }
         }
         Column {
@@ -1001,7 +981,7 @@ Rectangle {
             Text {
                 width:parent.width
                 horizontalAlignment:Text.AlignHCenter
-                text:root.loading?"Loading page…":"Native QML unavailable"
+                text:root.loading?"Loading page…":"This page couldn’t be displayed"
                 font.family:"Noto Sans";font.weight:Font.DemiBold;font.pixelSize:23*root.u
             }
             Text {
@@ -1024,7 +1004,7 @@ Rectangle {
                 }
                 Tool {
                     id:useStandard
-                    label:"Use Standard";framed:true;width:150*root.u
+                    label:"Use Compatibility";framed:true;width:182*root.u
                     selected:nativeNotice.standardSelected
                     onTapped:root.request({op:"setRenderer",value:"standard"})
                 }
@@ -1034,30 +1014,6 @@ Rectangle {
                 anchors.horizontalCenter:parent.horizontalCenter
                 label:"Exit Full Screen";framed:true;width:170*root.u
                 onTapped:root.setReading(false)
-            }
-        }
-        Rectangle {
-            objectName:"compareStrip"
-            visible:root.comparing && !root.keyboardOpen && !root.reading
-            anchors.bottom:parent.bottom
-            width:parent.width
-            readonly property real unit:Math.min(root.u,width/570)
-            height:54*unit
-            color:"#f8f8f5"
-            Rectangle {width:parent.width;height:Math.max(1,parent.unit);color:"#565650"}
-            Row {
-                anchors.centerIn:parent
-                Repeater {
-                    model:["Standard","Native","Overlay","Changes","Bounds"]
-                    ControlKey {
-                        required property string modelData
-                        required property int index
-                        guard:root;unit:parent.parent.unit
-                        label:modelData;width:Math.min(130*unit,(page.width-8*unit)/5)
-                        selected:root.comparisonView===index
-                        onTapped:root.comparisonView=index
-                    }
-                }
             }
         }
         Rectangle {

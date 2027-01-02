@@ -22,6 +22,9 @@ Item {
     property var identity:({})
     property string originMode:""
     property string qualityParent:"jpegQuality"
+    property string rendererParent:"settings"
+    readonly property string rendererName:shell.options.renderer==="native"?"Paper":"Compatibility"
+    readonly property string clockName:shell.options.clock==="off"?"Off":shell.options.clock==="24h"?"24-hour":"12-hour (AM/PM)"
     property var context:({})
     property var pendingDownloads:[]
     property string chooseFrom:""
@@ -200,7 +203,7 @@ Item {
             if (current instanceof TextInput) return
             if (shift && typeof current.moveTool === "function") current.moveTool(delta)
             else if (row[col+delta]) highlight(row[col+delta])
-            else if (delta < 0 && ((dropdown && mode !== "menu") || mode==="jpegQuality" || mode==="renderPercent")) back()
+            else if (delta < 0 && ((dropdown && mode !== "menu") || ["jpegQuality","renderPercent","renderer","clock"].includes(mode))) back()
             else if (delta < 0 && mode === "settings" && !current.navCategory)
                 highlight(rows.find(r => r[0].navCategory && r[0].selected)?.[0] || rows[0][0])
             else if (delta > 0 && (current.submenu || current.navCategory) && !event.isAutoRepeat) {
@@ -295,7 +298,8 @@ Item {
         case "newDestination":return "destination"
         case "jpegQuality":case "renderPercent":return "menu"
         case "customQuality":return qualityParent
-        case "renderer":return "settings"
+        case "renderer":return rendererParent
+        case "clock":return "settings"
         case "engines":case "home":case "cookies":case "clear":return "settings"
         case "confirmData":return clearParent==="history"?"history":clearParent==="identity"?"identity":"clear"
         case "passwords":return settingsPasswords?"settings":""
@@ -336,6 +340,7 @@ Item {
 
     function open(name) {
         const from = mode
+        if (name==="renderer") rendererParent=from==="menu"?"menu":"settings"
         if (name==="customQuality") qualityParent=from
         if (from==="linkedPDF" && fetchingPDF) cancelTransfer()
         menuFocus = null
@@ -509,7 +514,7 @@ Item {
             busy=false
             if (!shell.options.developer && section==="developer") section="general"
             if (r.status==="saveLayout"||r.status==="saveHome"||r.status==="saveFolder"||
-                    r.status==="setRenderer"||r.status==="setJPEGQuality"||r.status==="setRenderPercent"||r.status==="saveSearch" && mode==="engines") {
+                    r.status==="setClock"||r.status==="setRenderer"||r.status==="setJPEGQuality"||r.status==="setRenderPercent"||r.status==="saveSearch" && mode==="engines") {
                 const destination=goBack()
                 if (destination) open(destination)
                 else close()
@@ -591,7 +596,7 @@ Item {
     Rectangle {
         id: sheet
         visible:panes.mode!=="customize" && panes.mode!=="settings" && !panes.showingLog
-        width: Math.min(panes.width - 16*panes.u, (panes.dropdown ? 316 : 554)*panes.u)
+        width: Math.min(panes.width - 16*panes.u, (panes.dropdown ? 340 : 554)*panes.u)
         height: stack.height + 24*panes.u
         x: panes.dropdown ? panes.width - width - 10*panes.u : (panes.width-width)/2
         y: panes.dropdown ? panes.shell.bar : Math.max(0,(panes.height-height)/2)
@@ -641,6 +646,7 @@ Item {
                     case "privateInfo":return privateInfo
                     case "print":return printPage
                     case "renderer":return rendererPage
+                    case "clock":return clockPage
                     case "help": return help
                     case "about": return about
                     case "bookmarks": return bookmarks
@@ -758,6 +764,11 @@ Item {
                 Button { label:panes.shell.zoom+"%";title:"Reset zoom";width:69*panes.u;framed:false;onTapped:panes.shell.changeZoom(0) }
                 Button { label:"+";title:"Zoom in";width:46*panes.u;enabled:panes.shell.zoom<300;onTapped:panes.shell.changeZoom(1) }
                 Button { icon:"full";title:"Full Screen";framed:false;onTapped:panes.shell.setReading(true) }
+            }
+            Entry {
+                label:"Page rendering";symbol:"layers";submenu:"renderer"
+                tail:panes.rendererName+"  ›"
+                onClicked:panes.open(submenu)
             }
             Entry {
                 label:"Image quality";symbol:"imageQuality";submenu:"jpegQuality"
@@ -1470,7 +1481,7 @@ Item {
             }
             Heading {title:form.home?"Home":"New download";backButton:true}
             Rule {}
-            Caption {text:form.home?"Choose the page to open at startup and when you tap Home. Leave it blank for a new tab.":"Enter the HTTPS link to a file. Downloads stay on the tablet until you delete them."}
+            Caption {text:form.home?"Choose the address for the Home button. Leave it blank for a new tab.":"Enter the HTTPS link to a file. Downloads stay on the tablet until you delete them."}
             Field {
                 id:target; label:form.home?"Home page":"File address"
                 input.maximumLength:2048
@@ -1752,38 +1763,44 @@ caption:visit.modelData.caption;onClicked:panes.load("openHistory",visit.modelDa
         }
     }
     Component {
+        id:clockPage
+        Column {
+            spacing:7*panes.u
+            Heading {title:"Clock";backButton:true}
+            Rule {}
+            Repeater {
+                model:[["12h","12-hour (AM/PM)","2:35 PM"],["24h","24-hour","14:35"],["off","Off","Hide the clock."]]
+                Entry {
+                    required property var modelData
+                    label:modelData[1];caption:modelData[2]
+                    tail:(panes.shell.options.clock||"12h")===modelData[0]?"Selected":""
+                    onClicked:panes.load("setClock",modelData[0])
+                }
+            }
+            Caption {visible:!panes.shell.options.statusBar;text:"Turn on Status Bar in Appearance to see the clock."}
+        }
+    }
+    Component {
         id:rendererPage
         Column {
             spacing:7*panes.u
-            Heading {title:"Rendering engine";backButton:true}
+            Heading {title:"Page rendering";backButton:true}
             Rule {}
             Entry {
-                label:"Standard";caption:"Use a browser image for the entire page."
-                tail:!panes.shell.options.renderer?"Selected":""
-                onClicked:panes.load("setRenderer","standard")
-            }
-            Entry {
-                label:"Native QML";caption:"Force QML, even on complex pages."
+                label:"Paper";caption:"Draw text and images separately. Default."
                 tail:panes.shell.options.renderer==="native"?"Selected":""
                 onClicked:panes.load("setRenderer","native")
             }
             Entry {
-                label:"Compare";caption:"Inspect both versions on the same page."
-                tail:panes.shell.options.renderer==="compare"?"Selected":""
-                onClicked:panes.load("setRenderer","compare")
+                label:"Compatibility";caption:"Use if a page looks wrong or won’t display."
+                tail:panes.shell.options.renderer!=="native"?"Selected":""
+                onClicked:panes.load("setRenderer","standard")
             }
             Rule {}
-            Caption {
-                text:"Native QML never switches to Standard on its own. Some pages may be incomplete. In Compare, tap a view or press Ctrl+1 through Ctrl+5. Changes shows differences in dark ink."
-            }
-            Caption {text:"Latest frame";font.weight:Font.DemiBold;topPadding:7*panes.u}
-            Caption {text:panes.shell.sampleCaption()}
-            Caption {visible:!!text;text:panes.shell.sampleReason()}
-            Caption {
-                visible:!!panes.shell.renderSample
-                font.pixelSize:14*panes.u
-                text:"Capture time, page data and browser memory. Compare runs both engines. Use each separately to measure speed."
-            }
+            Caption {text:"Private tabs and local files always use Compatibility."}
+            Caption {visible:!!panes.shell.options.developer;text:"Latest frame";font.weight:Font.DemiBold;topPadding:7*panes.u}
+            Caption {visible:!!panes.shell.options.developer;text:panes.shell.sampleCaption()}
+            Caption {visible:!!panes.shell.options.developer && !!text;text:panes.shell.sampleReason()}
         }
     }
     Component {

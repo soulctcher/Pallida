@@ -48,6 +48,7 @@ type fields struct {
 	Secret    string `json:"secret,omitempty"`
 }
 type command struct {
+	Startup       string  `json:"startup,omitempty"`
 	Renderer      string  `json:"renderer,omitempty"`
 	Developer     bool    `json:"developer,omitempty"`
 	JPEGQuality   int     `json:"jpegQuality,omitempty"`
@@ -288,6 +289,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 		disk, root = dir, dir
 	}
 	options := loadPreferences(disk, s.home)
+	first.Startup = options.Startup
 	first.Developer = options.Developer
 	first.Renderer = options.Renderer
 	first.JPEGQuality = options.JPEGQuality
@@ -391,7 +393,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 					return err
 				}
 				continue
-			case "saveSearch", "saveHome", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality", "setRenderPercent", "setRenderer":
+			case "saveSearch", "saveHome", "setStartup", "setClock", "saveLayout", "setBar", "saveFolder", "setAddressOption", "setDisplay", "setJPEGQuality", "setRenderPercent", "setRenderer":
 				next := options
 				if options.Developer && control.Op == "setDisplay" && control.Fields != nil &&
 					control.Fields.Name == "developer" && control.Value == "off" && log.clear() != nil {
@@ -523,13 +525,14 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 				return errors.New("engine exited")
 			}
 			if reply.Layer != nil {
-				if options.Developer && options.Renderer == "native" {
+				if options.Renderer == "native" {
 					tiles.stage(*reply.Layer)
 				}
 				continue
 			}
 			msg := reply.update
-			if msg.Scene == nil || msg.Frame != "" || !options.Developer || options.Renderer != "native" {
+			paper := options.Renderer == "native" && !msg.imageOnly()
+			if msg.Scene == nil || msg.Frame != "" || !paper {
 				tiles.discard()
 			}
 			// Only the host can supply native bindings, options and file URLs.
@@ -557,11 +560,7 @@ func (s *session) relay(ctx context.Context, c *net.UnixConn, first command) err
 			msg.PDF = ""
 			// A frame can already be in flight when the renderer changes.
 			// Never show an old JPEG or native error after switching modes.
-			if msg.Status == "page" && (options.Renderer == "native" && msg.Frame != "" ||
-				options.Renderer != "native" && (msg.SceneIssue != "" || msg.Scene != nil && msg.Frame == "")) {
-				continue
-			}
-			if msg.Scene != nil && (options.Renderer == "" || !options.Developer) {
+			if paper && msg.Frame != "" || !paper && (msg.SceneIssue != "" || msg.Scene != nil) {
 				continue
 			}
 			if msg.Status == "page" {

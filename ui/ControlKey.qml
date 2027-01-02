@@ -95,6 +95,9 @@ Rectangle {
             case "space":line([3,9,3,19]);line([25,9,25,19]);line([8,14,20,14]);break
             case "developer":line([8,8,2,14,8,20]);line([20,8,26,14,20,20]);line([17,4,11,24]);break
             case "statusBar":p.strokeRect(3,5,22,18);line([3,17,25,17]);line([16,20,22,20]);break
+            case "clock":p.beginPath();p.arc(14,14,11,0,Math.PI*2);p.stroke();line([14,7,14,14,19,17]);break
+            case "layers":
+                line([2,9,14,3,26,9,14,15,2,9]);line([2,14,14,20,26,14]);line([2,19,14,25,26,19]);break
             case "address":p.strokeRect(2,7,24,14);line([7,11,7,17]);break
             case "back": line([14,5,5,14,14,23]); line([6,14,24,14]); break
             case "forward": line([14,5,23,14,14,23]); line([22,14,4,14]); break

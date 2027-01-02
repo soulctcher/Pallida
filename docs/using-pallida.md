@@ -4,7 +4,7 @@
 
 ## First steps
 
-Open **Pallida** in AppLoad. A fresh installation opens a local New Tab. Wait until the address bar says **New Tab** or shows your saved home page. Use your finger or the Marker. Move the Marker away from the screen before switching to fingers.
+Open **Pallida** in AppLoad. A fresh installation opens a local New Tab. Wait until the address bar says **New Tab** or shows the page you chose for startup. Use your finger or the Marker. Move the Marker away from the screen before switching to fingers.
 
 Tap a text field to type. Pallida leaves room for the reMarkable keyboard when it appears. If the tablet keyboard is absent, Pallida shows its own keys. **Shift** changes one letter, **#+=** opens symbols and **Tab** moves between fields. The toolbar keyboard icon toggles the keys manually.
 
@@ -61,13 +61,30 @@ On the Type Folio, choose a category with **Up** or **Down**, then press **Right
 
 ## Home and toolbars
 
-**Menu → Settings → Home and startup → Home** changes the startup page and the Home button together. Enter a plain HTTPS address, tap **Use Current Page** to use the current address without its query or fragment, or **Restore Default** to open a local New Tab. Tap **Save**. Back returns to the previous settings screen. With the keyboard visible, Back hides it first.
+Open **Menu → Settings → Home and startup**. Under **When Pallida starts**, choose one option.
+
+- **Home page** opens the address set under **Home**. This is the default.
+- **Most recent page** opens the latest HTTPS page in regular browsing history. Private tabs and local downloads stay out of history. If there’s no eligible visit, Pallida opens a blank tab. This reopens one address. Scroll position, form entries and other tabs are not restored.
+- **Blank tab** starts without loading a website.
+
+Choose **Home** to set the Home button. Enter a plain HTTPS address, tap **Use Current Page** to use the current address without its query or fragment, or **Restore Default** for a blank tab. Tap **Save**. The button works the same way with all three startup choices. New tabs always start blank.
 
 Open **Settings → Appearance → Customize Toolbar** or **More Tools → Customize Toolbar**. Drag a button from Available tools to the top strip, then drop it at the insertion line. Drag a button along the strip to move it, or down into Available tools to remove it. Add dividers and flexible spaces the same way. Keep the address field and up to ten other items. The application menu, Close and private indicator have reserved positions. **Restore Defaults** resets the preview. **Done** saves it and **Cancel** keeps the previous layout.
 
 With the Type Folio, use the arrows to highlight a tool. Press **Enter** to add it from Available tools or remove it from the strip. **Shift+Left** and **Shift+Right** move the highlighted tool along the strip. Choose **Done** to save.
 
 Turn on **Settings → Appearance → Bookmarks Toolbar** or press **Ctrl+Shift+B** to show quick links below the address field. The first four bookmarks or folders in the library are visible. The book icon opens the full list.
+
+## Page rendering
+
+Choose **Menu → Page rendering** or **Settings → Appearance → Page rendering**. Changing this setting redraws the current page without reloading the site. Your choice stays in effect after you quit.
+
+- **Paper** is the default. It draws text and images separately. Some effects may look simpler and text spacing may change.
+- **Compatibility** displays the browser’s image of the page. Use it if text, pictures or controls look wrong or a page won’t display. Private tabs and local files always use this mode without changing your preference.
+
+If a page is incomplete, Pallida marks missing images and tries to fill gaps when memory allows. Tap **Retry** to redraw a missing region or an unavailable page. If the image failed to load from the site, use **Reload**. **Use Compatibility** switches the saved setting and redraws the page.
+
+In developer mode the **Page rendering** menu also shows capture time, data size and browser memory for the latest regular frame when available. For incomplete pages, it lists the reasons for missing regions.
 
 ## Image quality and render resolution
 
@@ -79,7 +96,9 @@ Open the main menu and look just below **Zoom**. Both settings start on **Automa
 
 ## Status bar and developer options
 
-Turn on **Settings → Appearance → Status Bar** to see page activity at the bottom of the screen. The bar starts off and hides while typing or using Full Screen. By default it shows only page activity.
+**Settings → Appearance → Status Bar** shows or hides the clock and page activity at the bottom of the screen. New installations show the bar. Upgrades keep your selection. The bar hides while typing or using Full Screen.
+
+Under **Settings → Appearance → Clock**, choose **12-hour (AM/PM)**, **24-hour** or **Off**. The clock uses the tablet’s local time and updates once a minute. Turning it off leaves page activity and any enabled measurements in place.
 
 Tap the fox ten times in **About Pallida** to enable developer mode. Open **Settings → Developer Options** at the bottom of the sidebar and choose which timers and percentages to show. All six switches start off. The switches affect the status bar only. Developer mode records measurements even with the bar hidden.
 
@@ -97,24 +116,6 @@ Open either log from **Developer Options**.
 - **Session log** (`about:events`) shows the last 60 browser events with elapsed times since launch. It clears when you quit.
 
 The logs omit URLs, page titles, form data and private browsing. Use **Clear log** on either page to erase its entries. Tap the fox ten more times to turn off developer mode, clear both logs and hide the timers and percentages. Your image quality and resolution choices stay in effect.
-
-### Compare rendering engines
-
-Open **Settings → Developer Options → Rendering engine**. Changing the engine redraws the current page without reloading it. Choose **Standard** to return to the default at any time. Turning off developer mode also restores Standard.
-
-- **Standard** displays an image of the browser viewport.
-- **Native QML** stays selected until you change it or turn off developer mode. It draws text, backgrounds and images separately, using the browser’s layout and input handling. Photos, illustrations and some controls still use JPEG images. Text spacing may change and complex pages can take longer to draw.
-- **Compare** prepares both versions when available. Tap **Standard**, **Native**, **Overlay**, **Changes** or **Bounds** at the bottom of the page, or press **Ctrl+1** through **Ctrl+5** in that order. Overlay superimposes the two versions. Changes darkens areas that differ. Bounds outlines each piece of the native layout. Leave Full Screen to see the controls. Compare shows Standard alone on private pages and unsupported layouts.
-
-**Native QML never switches to Standard automatically.** It can simplify shadows, gradients and other visual effects while keeping text and images. The status bar still shows **Native QML** in that case. If content is missing, the status bar shows **Partial QML**.
-
-- Pallida handles large images in pieces. When memory runs low, it marks missing pieces and tries again automatically. If the page is unchanged, Pallida can keep the pieces already shown and fill in the gaps. Tap **Retry** to try again without reloading. Small markers show an ×.
-- **Image failed to load** means the browser could not load the image from the site. Use **Reload** to request the page again.
-- Private pages, protected forms and layouts with no usable content show an explanation. **Retry** tries Native QML again. **Use Standard** changes your saved engine choice and redraws the same page.
-
-**Latest frame** in the engine menu shows capture time, approximate frame size and browser memory when available. For a partial page it also shows how many text fragments and image regions were drawn and why any regions were skipped. Test each engine separately for speed. Compare does both jobs. In Native QML the resolution readout shows the browser layout dimensions in CSS pixels.
-
-**Menu → Save as PDF → Visible area with text** keeps text searchable even when styling is simplified. The option is hidden for **Partial QML** pages. Images, complex controls and clipped portions can stay as pictures. If the page changes during export, wait for it to settle and try again.
 
 ## Tabs, private browsing and history
 
@@ -135,7 +136,7 @@ The shortcut appears when the link address or suggested filename ends in `.pdf` 
 
 Choose **Menu → Save as PDF** or press **Ctrl+P**. Check the folder under **Save to**, then choose a format.
 
-- **Visible area with text** appears first when [Native QML or Compare](#compare-rendering-engines) has a complete layout with text in a regular tab. You can search and highlight the text Pallida draws separately. Words in images and the cut-off end of a line beside an ellipsis can stay part of the picture. The menu tells you if Pallida simplified the styling.
+- **Visible area with text** appears first when [Paper](#page-rendering) has a complete layout with text in a regular tab. You can search and highlight the text Pallida draws separately. Words in images and the cut-off end of a line beside an ellipsis can stay part of the picture. The menu tells you if Pallida simplified the styling.
 - **Visible area (image only)** saves a snapshot at the current scroll position on one sheet, excluding the toolbar. You can draw on the PDF, but there’s no text for the highlighter to snap to. Full Screen gives a higher resolution image.
 - **Whole page** uses the site’s print layout and splits the document into pages. Try this if you need text and the first option is unavailable. Sites may change or hide content when printing. Content that hasn’t loaded yet may be absent.
 

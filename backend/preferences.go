@@ -20,11 +20,13 @@ type preferences struct {
 	AddressSearch    bool   `json:"addressSearch"`
 	Search           string `json:"search"`
 	Home             string `json:"home"`
+	Startup          string `json:"startup"`
 	Layout           string `json:"layout"`
 	Bar              bool   `json:"bar"`
 	StatusBar        bool   `json:"statusBar"`
+	Clock            string `json:"clock"`
 	Developer        bool   `json:"developer"`
-	Renderer         string `json:"renderer,omitempty"`
+	Renderer         string `json:"renderer"`
 	ShowLoad         bool   `json:"showLoad"`
 	ShowRender       bool   `json:"showRender"`
 	ShowTotal        bool   `json:"showTotal"`
@@ -120,7 +122,7 @@ func validRenderPercent(percent int) bool {
 
 func loadPreferences(dir, home string) preferences {
 	// Older interface files have no address bar preferences.
-	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true}
+	pref := preferences{SuggestHistory: true, SuggestBookmarks: true, AutofillAddress: true, AddressSearch: true, StatusBar: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "interface.json")); err == nil {
 		json.Unmarshal(data, &pref)
 		// The two-timer preview saved enabled defaults even without a choice.
@@ -133,7 +135,17 @@ func loadPreferences(dir, home string) preferences {
 	if !validLayout(pref.Layout) {
 		pref.Layout = defaultLayout
 	}
-	pref.Renderer = rendererMode(pref.Developer, pref.Renderer)
+	// Older builds omitted the default renderer and offered a comparison
+	// experiment. Neither is an explicit choice of Compatibility mode.
+	if pref.Renderer != "standard" {
+		pref.Renderer = "native"
+	}
+	if pref.Startup != "recent" && pref.Startup != "blank" {
+		pref.Startup = "home"
+	}
+	if pref.Clock != "24h" && pref.Clock != "off" {
+		pref.Clock = "12h"
+	}
 	if !pref.Developer {
 		pref.ShowQuality, pref.ShowResolution, pref.ShowZoom = false, false, false
 	}
@@ -187,11 +199,21 @@ func (p *preferences) save(dir string, cmd command) update {
 		err = atomicFile(filepath.Join(dir, "home"), []byte(next.Home+"\n"))
 	} else {
 		switch cmd.Op {
-		case "setRenderer":
-			if !next.Developer || (cmd.Value != "standard" && rendererMode(true, cmd.Value) == "") {
-				return update{Error: "Choose a rendering engine in Developer Options."}
+		case "setStartup":
+			if cmd.Value != "home" && cmd.Value != "recent" && cmd.Value != "blank" {
+				return update{Error: "Choose what to open at startup."}
 			}
-			next.Renderer = rendererMode(next.Developer, cmd.Value)
+			next.Startup = cmd.Value
+		case "setClock":
+			if cmd.Value != "12h" && cmd.Value != "24h" && cmd.Value != "off" {
+				return update{Error: "Choose a clock format or turn the clock off."}
+			}
+			next.Clock = cmd.Value
+		case "setRenderer":
+			if cmd.Value != "standard" && cmd.Value != "native" {
+				return update{Error: "Choose Paper or Compatibility."}
+			}
+			next.Renderer = cmd.Value
 		case "setRenderPercent":
 			if !validRenderPercent(cmd.Delta) {
 				return update{Error: "Choose a listed render resolution."}
@@ -216,7 +238,6 @@ func (p *preferences) save(dir string, cmd command) update {
 			case cmd.Fields.Name == "developer":
 				next.Developer = on
 				if !on {
-					next.Renderer = ""
 					next.ShowLoad, next.ShowRender, next.ShowTotal = false, false, false
 					next.ShowQuality, next.ShowResolution, next.ShowZoom = false, false, false
 				}

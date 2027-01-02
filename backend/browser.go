@@ -473,6 +473,32 @@ func (b *browser) syncRasterZoom(w, h int) error {
 	}
 	return err
 }
+
+// Resolve the most recent regular visit inside the browser. Places already
+// excludes private visits and handles deletion. No second URL store is needed.
+func (b *browser) startupPage(first command, home string) string {
+	if validHome(first.Value) { // Explicit Retry or Open New Tab during recovery.
+		return first.Value
+	}
+	switch first.Startup {
+	case "blank":
+		return defaultHome
+	case "recent":
+		if b.native == nil {
+			return defaultHome
+		}
+		visits, err := b.native.call(b.ctx, command{Op: "history"})
+		if err == nil && visits.Panel != nil && len(visits.Panel.Items) > 0 {
+			page, err := b.native.call(b.ctx, command{Op: "openHistory", Value: visits.Panel.Items[0].Key})
+			if err == nil && validURL(page.Link) {
+				return page.Link
+			}
+		}
+		return defaultHome
+	}
+	return home
+}
+
 func (b *browser) openHome(home string) error {
 	if home == defaultHome {
 		return b.call("browsingContext.navigate", object{"context": b.tab, "url": defaultHome, "wait": "none"}, nil)
